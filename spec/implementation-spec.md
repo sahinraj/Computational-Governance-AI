@@ -236,6 +236,15 @@ Prefer deterministic logic in the enforcement path. Enforcement must not depend 
 - [2026-08-09] M21 — v0.3 CLI, end-to-end persistence/quorum/replay fixture, release metadata, CI assurance gates, and Phase 3 documentation completed.
 - [2026-08-11] M22 — policy bundle versioning, semantic content hashes, import/export validation, semantic diffs, CLI commands, and explicit rollback protection implemented; 79 tests and all release gates passed.
 - [2026-08-13] M23 — provider-neutral verified identity, signed test credentials, deterministic role mapping, fail-closed runtime binding, identity-aware delegation and approvals, rotation-safe audit references, fixtures, and threat model added; acceptance coverage is implemented and the full suite passes.
+- [2026-08-20] M24 — versioned HTTP/JSON service boundary, idempotency, authenticated approval continuation, transport-independent Python SDK, and contract tests added.
+- [2026-08-20] M25 — SQLite transactional repository with optimistic revisions, durable idempotency and execution claims, monotonic audit sequences, backup/restore, and crash/concurrency tests added.
+- [2026-08-23] M26 — redacted decision, approval, execution, replay, expiry, and recovery telemetry with stable correlation and decision IDs added.
+- [2026-08-25] M27 — auditable policy lifecycle: draft, validation, simulation, quorum approval, canary, promotion, rollback, and expiry.
+- [2026-08-26] M28 — seeded property traces, bounded fuzzing, selected mutation checks, clock/expiry boundaries, and SQLite crash injection with reproducible evidence.
+- [2026-08-26] M24/M25 follow-up — opt-in `DurableGovernanceService` connects the service contract to durable storage with explicit uncertain-outcome reconciliation.
+- [2026-09-07] M29 — 14-scenario, 19-step operational corpus and two external adapter contracts; both match all labels with zero unauthorized execution attempts.
+- [2026-09-07] M30 — threat model and seven deterministic red-team cases; secure quorum approvals require distinct provider-verified identities.
+- [2026-12-12] M32 — one-command report regeneration verified against a hashed, timestamp-free manifest, plus a GovernanceBench datasheet. M31 (independent security review) remains open.
 
 ## 12. Open implementation questions
 

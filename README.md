@@ -5,10 +5,14 @@
 A formal model, a reference implementation, and a runtime-agnostic benchmark for deciding whether an autonomous agent's intended action is permitted **before it executes** — accounting for delegated authority, human escalation, revocation, and runtime context change.
 
 The theory is frozen at **Foundations v1**. The reference implementation's
-v0.3 release completes milestones M1–M21; the reference implementation now
-completes Phase 4 milestones M22–M27. Durable service integration is available
-through the opt-in `DurableGovernanceService`, with its single-region boundary
-and reconciliation rules kept explicit.
+v0.3 release completes milestones M1–M21. Since then the reference
+implementation has completed Phase 4 (M22–M27, the production trust boundary)
+and the buildable Phase 5 assurance milestones: adversarial assurance (M28),
+a realistic-trace benchmark (M29), a threat model and red-team suite (M30),
+and a reproducibility package (M32). The M31 independent security review is
+still open. Durable service integration is available through the opt-in
+`DurableGovernanceService`, with its single-region boundary and
+reconciliation rules kept explicit.
 GovernanceBench v0.2
 remains hand-authored so its labels remain auditable. Phase 3 adds
 implementation-independent conformance, durable recovery, model-based
@@ -40,7 +44,7 @@ governance/        reference implementation of 𝒢 and tool-boundary adapter
 governancebench/   runtime-agnostic benchmark schema, dataset, and scorer
 evaluation/        reference adapter, static baseline, and reproducible runners
 tests/             acceptance checks, one set per milestone
-reports/           reproducible benchmark and failure-taxonomy outputs
+reports/           reproducible evidence reports and their hashed MANIFEST.json
 spec/
   foundations.md          formal model (FROZEN v1): entities, state, axioms, semantics, theorems
   field-and-benchmark.md  field positioning + GovernanceBench spec
@@ -82,6 +86,8 @@ docs/              GitHub Pages site
 | M28 | Adversarial assurance and fault injection | ✅ |
 | M29 | Realistic traces and external adapter benchmark | ✅ |
 | M30 | Threat model and deterministic red-team suite | ✅ |
+| M31 | Independent security review | ⏳ needs an external reviewer |
+| M32 | Reproducibility package and dataset documentation | ✅ |
 
 ## Quickstart
 
@@ -94,7 +100,12 @@ python -m evaluation.run_benchmark --check
 python -m evaluation.failure_harness --check
 python -m evaluation.performance --check
 python -m evaluation.model_assurance --check
+python -m evaluation.reproduce --check
 ```
+
+`evaluation.reproduce` regenerates every report in `reports/` and checks it
+against the hashed manifest. See [`docs/reproducibility.md`](docs/reproducibility.md)
+and the [GovernanceBench datasheet](docs/datasheet-governancebench.md).
 
 The v0.3 CLI validates policies, evaluates one tool call, replays a redacted
 audit event, and runs the conformance and assurance reports:

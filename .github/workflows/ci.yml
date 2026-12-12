@@ -37,6 +37,8 @@ jobs:
         run: python -m evaluation.m29_benchmark --check
       - name: Validate M30 red-team evidence
         run: python -m evaluation.m30_red_team --check
+      - name: Validate M32 reproducibility manifest
+        run: python -m evaluation.reproduce --check
       - name: Validate release CLI
         run: python -m governance validate-policy examples/phase3-policy.law --role ReleaseManager --role SecurityLead --role FinanceLead
       - name: Validate CLI conformance

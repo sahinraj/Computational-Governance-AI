@@ -13,7 +13,12 @@ This is early-stage research. Contributions, critiques, and benchmark scenarios 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
+python -m evaluation.reproduce --check
 ```
+
+If your change is meant to alter published evidence or a dataset, run
+`python -m evaluation.reproduce --update` and commit the regenerated reports
+and `reports/MANIFEST.json` together. See `docs/reproducibility.md`.
 
 ## Adding a GovernanceBench scenario
 
