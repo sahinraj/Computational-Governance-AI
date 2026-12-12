@@ -58,6 +58,7 @@ order and whitespace therefore do not affect it; any change to a value does.
 | `model-assurance.json` | deterministic | full report (seed 20260809, 1,000 traces) |
 | `m28-assurance.json` | deterministic | full report (seed 20260826, 128 property traces, 32 fuzz cases) |
 | `m29-benchmark.json` | deterministic | full report |
+| `m30-red-team.json` | deterministic | full report |
 | `performance.json` | environment | required keys only |
 
 Timing values depend on the machine, the Python version, and load. They are

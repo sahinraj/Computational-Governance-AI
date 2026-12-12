@@ -36,6 +36,13 @@
       "path": "reports/m29-benchmark.json",
       "volatile_fields": []
     },
+    "m30-red-team.json": {
+      "canonical_sha256": "301add52fae0c5274a00680d6253a83520a121f08a92ae24c3a1b08eae4b20ec",
+      "command": "python -m evaluation.m30_red_team --output reports/m30-red-team.json",
+      "determinism": "deterministic",
+      "path": "reports/m30-red-team.json",
+      "volatile_fields": []
+    },
     "model-assurance.json": {
       "canonical_sha256": "28d587012c6285ef4d081aad96c8c19f8a5e40dde3c890b6e043029c9b25dd16",
       "command": "python -m evaluation.model_assurance --output reports/model-assurance.json",

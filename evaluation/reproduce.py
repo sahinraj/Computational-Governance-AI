@@ -96,6 +96,10 @@ ARTIFACTS: tuple[Artifact, ...] = (
         inputs=("governancebench/data/m29_scenarios.json",),
     ),
     Artifact(
+        name="m30-red-team.json",
+        module="evaluation.m30_red_team",
+    ),
+    Artifact(
         name="performance.json",
         module="evaluation.performance",
         args=("--iterations", "250"),
