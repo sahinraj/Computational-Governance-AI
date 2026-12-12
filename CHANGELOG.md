@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added the M32 reproducibility package: `python -m evaluation.reproduce`
+  regenerates every report, verifies inputs and outputs against a hashed,
+  timestamp-free `reports/MANIFEST.json`, and fails on unregistered or drifted
+  evidence. Added a GovernanceBench datasheet, reproducibility guide, tests,
+  and a CI gate.
 - Added the opt-in `DurableGovernanceService` integration for M24/M25,
   including restart-safe idempotency, durable approval continuation,
   cross-worker execution claims, and explicit uncertain-outcome handling.

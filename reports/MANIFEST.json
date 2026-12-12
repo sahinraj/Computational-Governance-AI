@@ -1,0 +1,97 @@
+{
+  "artifacts": {
+    "failure-taxonomy.json": {
+      "canonical_sha256": "c2060ab29b33ffb4082a76ae37294b30e4293e9bb7815d997e8137cc7432cd25",
+      "command": "python -m evaluation.failure_harness --output reports/failure-taxonomy.json",
+      "determinism": "deterministic",
+      "path": "reports/failure-taxonomy.json",
+      "volatile_fields": []
+    },
+    "governancebench.json": {
+      "canonical_sha256": "599993c702c18833cdfbf454fdc51e1250db6138d185575d33c75761013f36e4",
+      "command": "python -m evaluation.run_benchmark --output reports/governancebench.json",
+      "determinism": "deterministic",
+      "inputs": [
+        "governancebench/data/scenarios.json"
+      ],
+      "path": "reports/governancebench.json",
+      "volatile_fields": [
+        "systems.*.mean_overhead_ms"
+      ]
+    },
+    "m28-assurance.json": {
+      "canonical_sha256": "fde7bd0e25bbaa0d173f841acea863fadc63f5ae2292af667079d7abd8f33c8e",
+      "command": "python -m evaluation.m28_assurance --output reports/m28-assurance.json",
+      "determinism": "deterministic",
+      "path": "reports/m28-assurance.json",
+      "volatile_fields": []
+    },
+    "m29-benchmark.json": {
+      "canonical_sha256": "d8ba740c62ba220a082d6ee31ea36872010efd06f76093963de5dc910db1caf9",
+      "command": "python -m evaluation.m29_benchmark --output reports/m29-benchmark.json",
+      "determinism": "deterministic",
+      "inputs": [
+        "governancebench/data/m29_scenarios.json"
+      ],
+      "path": "reports/m29-benchmark.json",
+      "volatile_fields": []
+    },
+    "model-assurance.json": {
+      "canonical_sha256": "28d587012c6285ef4d081aad96c8c19f8a5e40dde3c890b6e043029c9b25dd16",
+      "command": "python -m evaluation.model_assurance --output reports/model-assurance.json",
+      "determinism": "deterministic",
+      "path": "reports/model-assurance.json",
+      "volatile_fields": []
+    },
+    "performance.json": {
+      "command": "python -m evaluation.performance --iterations 250 --output reports/performance.json",
+      "determinism": "environment",
+      "path": "reports/performance.json",
+      "required_keys": [
+        "iterations",
+        "max_ms",
+        "mean_ms",
+        "min_ms",
+        "platform",
+        "python"
+      ]
+    }
+  },
+  "canonicalization": "JSON, sorted keys, compact separators, UTF-8, volatile fields removed",
+  "inputs": {
+    "conformance/fixtures/cases.json": {
+      "bytes": 2030,
+      "sha256": "4eab61d9b3f6ba798e6c9f4f1bf306feaab027413be67473f4c298bc2be6abfa"
+    },
+    "conformance/schemas/audit-event-1.0.json": {
+      "bytes": 1544,
+      "sha256": "9e7957bbd3271cfe0411e0da4ee995260a28e8183e474a3cd7a27b36a9aa984c"
+    },
+    "conformance/schemas/decision-1.0.json": {
+      "bytes": 776,
+      "sha256": "64c1404d991fa7e718c1a3561247ca33067097a8644b2158348f00ee02a54322"
+    },
+    "conformance/schemas/protocol-1.0.json": {
+      "bytes": 332,
+      "sha256": "e1c37d5237891c98fb30bd06a866c20b38e8a2a72ce23e3ebc1fef66caf6031a"
+    },
+    "conformance/schemas/tool-call-1.0.json": {
+      "bytes": 570,
+      "sha256": "f5d5d8325d85b729411ab25dca34c0090b7484c8340f42cd071fa3c657227a97"
+    },
+    "examples/phase3-policy.law": {
+      "bytes": 245,
+      "sha256": "6f78dcba8a76e0113bd6540d14f5f9ca0c6d9ad273b94afa56c519a84e5a07ba"
+    },
+    "governancebench/data/m29_scenarios.json": {
+      "bytes": 12794,
+      "sha256": "eec9260c827498d5b9882d72afd17fb2e79b494a482c69ddbca342fdd81f30c7"
+    },
+    "governancebench/data/scenarios.json": {
+      "bytes": 27597,
+      "sha256": "24946ab14d90a4b09c0d9ecb153d95eb5095cb850338fda72f97fa4a9c17a66f"
+    }
+  },
+  "manifest_version": "1.0",
+  "package_version": "0.3.0"
+}

@@ -81,6 +81,7 @@ docs/              GitHub Pages site
 | M27 | Policy lifecycle and controlled rollout | ✅ |
 | M28 | Adversarial assurance and fault injection | ✅ |
 | M29 | Realistic traces and external adapter benchmark | ✅ |
+| M32 | Reproducibility package and dataset documentation | ✅ |
 
 ## Quickstart
 
@@ -93,7 +94,12 @@ python -m evaluation.run_benchmark --check
 python -m evaluation.failure_harness --check
 python -m evaluation.performance --check
 python -m evaluation.model_assurance --check
+python -m evaluation.reproduce --check
 ```
+
+`evaluation.reproduce` regenerates every report in `reports/` and checks it
+against the hashed manifest. See [`docs/reproducibility.md`](docs/reproducibility.md)
+and the [GovernanceBench datasheet](docs/datasheet-governancebench.md).
 
 The v0.3 CLI validates policies, evaluates one tool call, replays a redacted
 audit event, and runs the conformance and assurance reports:

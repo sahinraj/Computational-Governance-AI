@@ -1,5 +1,15 @@
 # Reproducible reports
 
+Regenerate and verify every report in this directory with one command:
+
+```bash
+python -m evaluation.reproduce --check
+```
+
+`MANIFEST.json` pins the SHA-256 of every input dataset and fixture and a
+canonical digest of every report, excluding machine-dependent timing fields.
+See [`docs/reproducibility.md`](../docs/reproducibility.md).
+
 These JSON files are generated artifacts for the GovernanceBench v0.2 release:
 
 ```bash

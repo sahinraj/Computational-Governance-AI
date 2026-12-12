@@ -198,6 +198,22 @@ and prove that no blocked or escalated action crosses the execution probe.
 production performance claims. The corpus is intentionally small, labels remain
 hand-auditable, and external uncertain outcomes still require reconciliation.
 
+### M32 — Reproducibility package and dataset documentation
+
+**Status: complete at the reference-library boundary.** `python -m
+evaluation.reproduce --check` regenerates every published report from the
+committed code and data and verifies it against `reports/MANIFEST.json`, which
+pins input file digests and canonical report digests. Machine-dependent timing
+fields are declared volatile and excluded. A datasheet documents both
+GovernanceBench corpora, their labeling protocol, intended uses, and known
+gaps. See [`reproducibility.md`](reproducibility.md) and
+[`datasheet-governancebench.md`](datasheet-governancebench.md).
+
+**Boundary:** The package proves that committed evidence matches committed code
+and data; it does not independently validate labels or sign artifacts. M30
+evidence joins the manifest when it merges, and the M31 independent review
+remains open.
+
 ## M24/M25 follow-up — Durable service integration
 
 **Status: complete at the reference-library boundary.** The opt-in
