@@ -3,9 +3,10 @@
 **Project:** Computational Governance for Autonomous Systems
 **Current release:** v0.3.0
 **Current state:** Phase 4 and the M24/M25 durable service integration
-follow-up are complete at the reference-library boundary; M28 is complete and
-Phase 5 is in progress.
-**Roadmap date:** 2026-08-14
+follow-up are complete at the reference-library boundary. In Phase 5, M28,
+M29, M30, and M32 are complete; M31 (independent security review) is open and
+needs a reviewer outside the project.
+**Roadmap date:** 2026-08-14 (status updated 2026-12-12)
 
 ## North-star direction
 
@@ -214,6 +215,13 @@ single-region SQLite reference adapter; it does not claim exhaustive fuzzing,
 formal verification, vendor integration, exactly-once arbitrary side effects,
 or production readiness.
 
+### M31 — Independent security review
+
+**Status: open.** This milestone needs a reviewer outside the project. The
+M23 and M30 threat models, the M28 and M30 evidence reports, and the M32
+reproducibility package are the intended review inputs. Gate B (no production
+readiness claim before an independent review) remains closed until it is done.
+
 ### M32 — Reproducibility package and dataset documentation
 
 **Status: complete at the reference-library boundary.** `python -m
@@ -313,7 +321,9 @@ latency, auditability, and operator-acceptance targets.
 
 ## Immediate next action
 
-Continue with Phase 5 assurance and security evidence. The M24/M25 durable
-service integration is complete at the reference boundary; the next production
-step is a narrow pilot with a real tool gateway, encrypted durable storage, and
-an operator-owned reconciliation process.
+Phase 5's buildable work is done. The remaining Phase 5 item is the M31
+independent security review, which needs an external reviewer; every report
+it would examine can be regenerated with `python -m evaluation.reproduce
+--check`. In parallel, the next production step is preparing the Phase 6
+narrow pilot: a real tool gateway, encrypted durable storage, an
+operator-facing audit view, and an operator-owned reconciliation process.
