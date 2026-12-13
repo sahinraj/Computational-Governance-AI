@@ -21,6 +21,7 @@ from governance import (
     SignedTestIdentityProvider,
     SQLiteGovernanceStore,
     compile_policy,
+    operations,
 )
 from governance.audit import DecisionEvent
 from governance.cli import main
@@ -124,6 +125,67 @@ def test_audit_verify_passes_clean_log_and_tolerates_retention_prefix(
     assert body["first_sequence"] == 3
     assert body["last_sequence"] == 5
     assert body["gaps"] == []
+
+
+def test_audit_verify_accepts_full_retention_purge(tmp_path: Path) -> None:
+    _path, store = _store(tmp_path)
+    store.append_audit(_event("evt-0"), created_at=1.0)
+    assert store.purge_audit(before=2.0) == 1
+    result = verify_audit(store)
+    assert result.events == 0
+    assert result.purged_through == 1
+    assert result.tail_truncated is False
+    assert result.ok is True
+
+    store.append_audit(_event("evt-1"), created_at=3.0)
+    result = verify_audit(store)
+    assert result.ok is True
+    assert result.first_sequence == 2
+    store.close()
+
+
+def test_audit_verify_flags_rows_missing_above_retention_marker(tmp_path: Path) -> None:
+    path, store = _store(tmp_path)
+    for index in range(5):
+        store.append_audit(_event(f"evt-{index}"), created_at=1000.0 + index)
+    store.purge_audit(before=1001.0)
+    store.close()
+    connection = sqlite3.connect(path)
+    connection.execute("DELETE FROM audit_events WHERE sequence=2")
+    connection.commit()
+    connection.close()
+
+    with SQLiteGovernanceStore(path) as reopened:
+        result = verify_audit(reopened)
+    assert result.purged_through == 1
+    assert result.gaps == [(1, 3)]
+    assert result.ok is False
+
+
+def test_audit_verify_reads_one_snapshot_during_concurrent_purge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, store = _store(tmp_path)
+    for index in range(4):
+        store.append_audit(_event(f"evt-{index}"), created_at=1000.0 + index)
+    monkeypatch.setattr(operations, "_PAGE_SIZE", 2)
+    original = store.load_audit_rows
+    purged: list[int] = []
+
+    def load_then_purge(**kwargs: Any) -> Any:
+        rows = original(**kwargs)
+        if not purged:
+            with SQLiteGovernanceStore(path) as writer:
+                purged.append(writer.purge_audit(before=1003.0))
+        return rows
+
+    monkeypatch.setattr(store, "load_audit_rows", load_then_purge)
+    result = verify_audit(store)
+    assert purged == [3]
+    assert result.events == 4
+    assert result.gaps == []
+    assert result.ok is True
+    store.close()
 
 
 def test_audit_verify_detects_deleted_rows_and_truncated_tail(tmp_path: Path) -> None:

@@ -6,7 +6,8 @@ import json
 import os
 import sqlite3
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -178,6 +179,7 @@ class RawAuditRow:
 
 
 RECONCILIATION_KIND = "execution_reconciliation"
+_AUDIT_PURGED_THROUGH = "audit_purged_through"
 
 
 def reconciliation_key(scope: str, key: str) -> str:
@@ -581,13 +583,64 @@ class SQLiteGovernanceStore:
             raise StoreError("audit retention cutoff must be numeric") from exc
 
         def operation(connection: sqlite3.Connection) -> int:
-            return int(
+            purged = connection.execute(
+                "SELECT MAX(sequence) AS purged FROM audit_events WHERE created_at < ?",
+                (cutoff,),
+            ).fetchone()["purged"]
+            deleted = int(
                 connection.execute(
                     "DELETE FROM audit_events WHERE created_at < ?", (cutoff,)
                 ).rowcount
             )
+            if purged is not None:
+                # Record how far retention reached, so audit verification can
+                # tell an authorized purge from an unexplained deletion.
+                connection.execute(
+                    "INSERT INTO schema_meta(key, value) VALUES (?, ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value=CAST(MAX(CAST(value AS INTEGER), "
+                    "CAST(excluded.value AS INTEGER)) AS TEXT)",
+                    (_AUDIT_PURGED_THROUGH, str(int(purged))),
+                )
+            return deleted
 
         return self._transaction(operation)
+
+    def audit_purged_through(self) -> int | None:
+        """Return the highest sequence removed by ``purge_audit``, if recorded."""
+        with self._lock:
+            try:
+                row = self._connection.execute(
+                    "SELECT value FROM schema_meta WHERE key=?", (_AUDIT_PURGED_THROUGH,)
+                ).fetchone()
+            except sqlite3.Error as exc:
+                raise StoreError(f"could not read audit retention marker: {exc}") from exc
+        if row is None:
+            return None
+        try:
+            return int(row["value"])
+        except (TypeError, ValueError) as exc:
+            raise StoreError("corrupt audit retention marker") from exc
+
+    @contextmanager
+    def read_snapshot(self) -> Iterator[None]:
+        """Hold one read transaction so several reads see the same snapshot.
+
+        Under WAL, concurrent writers and retention purges from other
+        connections do not change what this connection sees until the
+        snapshot ends.
+        """
+        with self._lock:
+            try:
+                self._connection.execute("BEGIN DEFERRED")
+            except sqlite3.Error as exc:
+                raise StoreError(f"could not start read snapshot: {exc}") from exc
+            try:
+                yield
+            finally:
+                try:
+                    self._connection.execute("COMMIT")
+                except sqlite3.Error:
+                    pass
 
     def begin_idempotency(
         self,
