@@ -142,6 +142,49 @@ class ExecutionClaim:
     acquired: bool = False
 
 
+@dataclass(frozen=True)
+class ExecutionClaimRecord:
+    """An execution claim with timestamps, as listed for operator review."""
+
+    scope: str
+    key: str
+    claim_id: str
+    status: str
+    outcome: dict[str, Any] | None
+    created_at: float
+    completed_at: float | None
+
+
+@dataclass(frozen=True)
+class IdempotencyRecordSummary:
+    """A request reservation without its stored response body."""
+
+    scope: str
+    key: str
+    status: str
+    response_status: int | None
+    created_at: float
+    completed_at: float | None
+
+
+@dataclass(frozen=True)
+class RawAuditRow:
+    """An undecoded audit row, so integrity checks can report corruption."""
+
+    sequence: int
+    event_id: str
+    created_at: float
+    payload: str
+
+
+RECONCILIATION_KIND = "execution_reconciliation"
+
+
+def reconciliation_key(scope: str, key: str) -> str:
+    """Return the state-record key that stores the finding for one claim."""
+    return json.dumps([scope, key], separators=(",", ":"))
+
+
 class Repository(Protocol):
     """Minimal optimistic-concurrency repository contract."""
 
@@ -509,6 +552,28 @@ class SQLiteGovernanceStore:
             events.append(StoredAuditEvent(int(row["sequence"]), event, float(row["created_at"])))
         return tuple(events)
 
+    def audit_sequence_high_water(self) -> int:
+        """Return the highest audit sequence ever issued, including deleted rows."""
+        with self._lock:
+            try:
+                row = self._connection.execute(
+                    "SELECT seq FROM sqlite_sequence WHERE name='audit_events'"
+                ).fetchone()
+            except sqlite3.Error:
+                # sqlite_sequence does not exist until the first insert.
+                return 0
+        return 0 if row is None else int(row["seq"])
+
+    def schema_version(self) -> str:
+        """Return the durable schema version recorded at migration time."""
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT value FROM schema_meta WHERE key='schema_version'"
+            ).fetchone()
+        if row is None:
+            raise StoreError("durable store has no schema version")
+        return str(row["value"])
+
     def purge_audit(self, *, before: float) -> int:
         try:
             cutoff = float(before)
@@ -715,6 +780,202 @@ class SQLiteGovernanceStore:
                 scope, key, claim_id, status,
                 normalized_outcome, acquired=False,
             )
+
+        return self._transaction(operation)
+
+    def list_execution_claims(
+        self, *, status: str | None = None
+    ) -> tuple[ExecutionClaimRecord, ...]:
+        """List execution claims with their timestamps for operator review."""
+        query = (
+            "SELECT scope,key,claim_id,status,outcome_json,created_at,completed_at "
+            "FROM execution_claims"
+        )
+        params: tuple[Any, ...] = ()
+        if status is not None:
+            query += " WHERE status=?"
+            params = (status,)
+        query += " ORDER BY created_at ASC, scope ASC, key ASC"
+        with self._lock:
+            try:
+                rows = self._connection.execute(query, params).fetchall()
+            except sqlite3.Error as exc:
+                raise StoreError(f"could not list execution claims: {exc}") from exc
+        records = []
+        for row in rows:
+            try:
+                outcome = (
+                    None if row["outcome_json"] is None else json.loads(row["outcome_json"])
+                )
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise StoreError(
+                    f"corrupt execution claim {row['scope']}/{row['key']}"
+                ) from exc
+            if outcome is not None and not isinstance(outcome, dict):
+                raise StoreError(
+                    f"execution claim {row['scope']}/{row['key']} outcome is not an object"
+                )
+            records.append(
+                ExecutionClaimRecord(
+                    scope=str(row["scope"]),
+                    key=str(row["key"]),
+                    claim_id=str(row["claim_id"]),
+                    status=str(row["status"]),
+                    outcome=outcome,
+                    created_at=float(row["created_at"]),
+                    completed_at=(
+                        None if row["completed_at"] is None else float(row["completed_at"])
+                    ),
+                )
+            )
+        return tuple(records)
+
+    def list_idempotency_records(
+        self, *, status: str | None = None
+    ) -> tuple[IdempotencyRecordSummary, ...]:
+        """List request reservations without their stored response bodies."""
+        query = (
+            "SELECT scope,key,status,response_status,created_at,completed_at "
+            "FROM idempotency_records"
+        )
+        params: tuple[Any, ...] = ()
+        if status is not None:
+            query += " WHERE status=?"
+            params = (status,)
+        query += " ORDER BY created_at ASC, scope ASC, key ASC"
+        with self._lock:
+            try:
+                rows = self._connection.execute(query, params).fetchall()
+            except sqlite3.Error as exc:
+                raise StoreError(f"could not list idempotency records: {exc}") from exc
+        return tuple(
+            IdempotencyRecordSummary(
+                scope=str(row["scope"]),
+                key=str(row["key"]),
+                status=str(row["status"]),
+                response_status=(
+                    None if row["response_status"] is None else int(row["response_status"])
+                ),
+                created_at=float(row["created_at"]),
+                completed_at=None if row["completed_at"] is None else float(row["completed_at"]),
+            )
+            for row in rows
+        )
+
+    def load_audit_rows(
+        self,
+        *,
+        after_sequence: int = 0,
+        limit: int = 1000,
+    ) -> tuple[RawAuditRow, ...]:
+        """Read audit rows without decoding them, so corruption can be reported."""
+        if after_sequence < 0 or limit < 1:
+            raise StoreError("audit sequence and limit must be non-negative and positive")
+        with self._lock:
+            try:
+                rows = self._connection.execute(
+                    "SELECT sequence,event_id,created_at,payload FROM audit_events "
+                    "WHERE sequence>? ORDER BY sequence ASC LIMIT ?",
+                    (after_sequence, limit),
+                ).fetchall()
+            except sqlite3.Error as exc:
+                raise StoreError(f"could not load durable audit rows: {exc}") from exc
+        return tuple(
+            RawAuditRow(
+                sequence=int(row["sequence"]),
+                event_id=str(row["event_id"]),
+                created_at=float(row["created_at"]),
+                payload=str(row["payload"]),
+            )
+            for row in rows
+        )
+
+    def list_state(self, kind: str) -> tuple[DurableRecord, ...]:
+        """List every state record of one kind, ordered by key."""
+        if not isinstance(kind, str) or not kind:
+            raise StoreError("durable state kind must be a non-empty string")
+        with self._lock:
+            try:
+                rows = self._connection.execute(
+                    "SELECT key,revision,payload FROM state_records WHERE kind=? ORDER BY key",
+                    (kind,),
+                ).fetchall()
+            except sqlite3.Error as exc:
+                raise StoreError(f"could not list durable state {kind}: {exc}") from exc
+        records = []
+        for row in rows:
+            try:
+                payload = json.loads(row["payload"])
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise StoreError(f"corrupt durable state {kind}/{row['key']}") from exc
+            if not isinstance(payload, dict):
+                raise StoreError(f"durable state {kind}/{row['key']} is not an object")
+            records.append(DurableRecord(kind, str(row["key"]), int(row["revision"]), payload))
+        return tuple(records)
+
+    def record_reconciliation(
+        self,
+        scope: str,
+        key: str,
+        *,
+        claim_id: str,
+        status: str,
+        finding: Mapping[str, Any],
+    ) -> tuple[ExecutionClaim, DurableRecord]:
+        """Atomically record an operator finding for one execution claim.
+
+        A ``claimed`` row moves to the operator's terminal status, with the
+        finding as its outcome. A row that is already ``unknown`` keeps its
+        status and outcome; only the finding is added. Worker-committed
+        ``succeeded`` or ``failed`` rows are never touched. A claim can carry
+        at most one finding, so a second reconciliation is a conflict.
+        """
+        if status not in {"succeeded", "failed", "unknown"}:
+            raise StoreError("reconciliation status must be succeeded, failed, or unknown")
+        if not all(isinstance(value, str) and value for value in (scope, key, claim_id)):
+            raise StoreError("reconciliation scope, key, and claim id are required")
+        encoded_finding = self._json_payload(finding)
+        record_key = reconciliation_key(scope, key)
+
+        def operation(connection: sqlite3.Connection) -> tuple[ExecutionClaim, DurableRecord]:
+            row = connection.execute(
+                "SELECT claim_id,status,outcome_json FROM execution_claims "
+                "WHERE scope=? AND key=?",
+                (scope, key),
+            ).fetchone()
+            if row is None or row["claim_id"] != claim_id:
+                raise ConcurrencyError(f"unknown or stale execution claim {scope}/{key}")
+            existing = connection.execute(
+                "SELECT 1 FROM state_records WHERE kind=? AND key=?",
+                (RECONCILIATION_KIND, record_key),
+            ).fetchone()
+            if existing is not None:
+                raise ConcurrencyError(f"execution claim {scope}/{key} is already reconciled")
+            current = str(row["status"])
+            outcome = None if row["outcome_json"] is None else json.loads(row["outcome_json"])
+            if current == "claimed":
+                connection.execute(
+                    "UPDATE execution_claims SET status=?,outcome_json=?,completed_at="
+                    "strftime('%s','now') WHERE scope=? AND key=? AND claim_id=? "
+                    "AND status='claimed'",
+                    (status, encoded_finding, scope, key, claim_id),
+                )
+                current = status
+                outcome = json.loads(encoded_finding)
+            elif current != "unknown":
+                raise ConcurrencyError(
+                    f"execution claim {scope}/{key} already has a worker outcome {current!r}"
+                )
+            connection.execute(
+                "INSERT INTO state_records(kind,key,revision,payload,updated_at) "
+                "VALUES (?,?,1,?,strftime('%s','now'))",
+                (RECONCILIATION_KIND, record_key, encoded_finding),
+            )
+            claim = ExecutionClaim(scope, key, claim_id, current, outcome, acquired=False)
+            record = DurableRecord(
+                RECONCILIATION_KIND, record_key, 1, json.loads(encoded_finding)
+            )
+            return claim, record
 
         return self._transaction(operation)
 

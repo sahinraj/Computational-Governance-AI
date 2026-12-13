@@ -39,7 +39,9 @@ as `operation_uncertain`; the adapter never invents an exactly-once outcome for
 an external side effect. An orphaned `claimed` record can be moved to the
 terminal `unknown` state only through the explicit operator-controlled
 `DurableGovernanceService.reconcile_execution()` transition; terminal results
-cannot be overwritten.
+cannot be overwritten. Operators can also inspect claims and record an operator
+finding with `python -m governance operator`; see the
+[operator guide](operator-guide.md#operator-cli).
 
 ## Recovery and retention
 

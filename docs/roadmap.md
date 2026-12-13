@@ -327,3 +327,12 @@ it would examine can be regenerated with `python -m evaluation.reproduce
 --check`. In parallel, the next production step is preparing the Phase 6
 narrow pilot: a real tool gateway, encrypted durable storage, an
 operator-facing audit view, and an operator-owned reconciliation process.
+
+The operator audit and reconciliation CLI (`python -m governance operator`)
+covers the audit view and the reconciliation process at the reference-library
+boundary: it verifies audit integrity, lists and filters events, classifies
+execution claims, and records one immutable operator finding per uncertain
+claim. It does not yet read an external system, and the durable service does
+not yet write its decision events to the SQLite audit table, so the pilot still
+needs that wiring before "100% of governed actions produce a decision record"
+can be measured from the store.

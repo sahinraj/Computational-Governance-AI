@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Added the operator audit and reconciliation CLI (`python -m governance
+  operator`), a Phase 6 pilot prerequisite. It opens an existing SQLite store
+  without creating one and provides `summary`, `audit-verify` (sequence gaps,
+  truncated tail, corrupt payloads, clock regressions, and enforce-mode
+  executions without an `Allow` outcome), `audit-list`, `executions` (with a
+  `--check` exit code for monitoring), `reconcile`, and `findings`.
+  Reconciliation is a dry run unless `--apply` is given, requires an operator,
+  reason, and verdict, refuses young claims and worker-committed outcomes, and
+  records one immutable finding per claim in the same transaction as the claim
+  update.
 - Added Phase 7 quality gates to CI: `ruff` lint, `mypy` type checking with
   `check_untyped_defs`, and a branch-coverage floor of 80% (baseline 82.7%).
   Tool versions are pinned in `requirements-dev.txt`; settings live in
