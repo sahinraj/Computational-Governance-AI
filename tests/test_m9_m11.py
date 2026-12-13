@@ -1,8 +1,8 @@
 """Acceptance tests for GovernanceBench, evaluation, and failure containment."""
 
-from governancebench import CATEGORIES, load_scenarios, score_scenarios
 from evaluation.failure_harness import run_failure_harness
 from evaluation.reference import ReferenceAdapter, StaticBaselineAdapter
+from governancebench import CATEGORIES, load_scenarios, score_scenarios
 
 
 def test_m12_dataset_loads_all_categories_and_round_trips():

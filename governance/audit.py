@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any
 
 from .model import Action, Context, Decision, DecisionKind
-
 
 AUDIT_EVENT_VERSION = "1.0"
 
@@ -82,7 +82,7 @@ def context_fingerprint(context: Context) -> str:
     })
 
 
-def delegation_snapshot(delegation) -> Optional[dict[str, Any]]:
+def delegation_snapshot(delegation) -> dict[str, Any] | None:
     if delegation is None:
         return None
     grants = []
@@ -130,7 +130,7 @@ class DecisionEvent:
     actor_id: str
     capability: str
     decision: str
-    role: Optional[str]
+    role: str | None
     reason: str
     matched_rules: tuple[str, ...]
     authority_source: str
@@ -138,10 +138,10 @@ class DecisionEvent:
     mode: str
     approval_roles: tuple[str, ...] = ()
     approval_threshold: int = 0
-    executed: Optional[bool] = None
-    outcome: Optional[str] = None
+    executed: bool | None = None
+    outcome: str | None = None
     event_version: str = AUDIT_EVENT_VERSION
-    identity_reference: Optional[str] = None
+    identity_reference: str | None = None
     identity_roles: tuple[str, ...] = ()
 
     def __post_init__(self):
@@ -166,9 +166,9 @@ class DecisionEvent:
         decision: Decision,
         mode: str,
         delegation=None,
-        executed: Optional[bool] = None,
-        outcome: Optional[str] = None,
-    ) -> "DecisionEvent":
+        executed: bool | None = None,
+        outcome: str | None = None,
+    ) -> DecisionEvent:
         return cls(
             event_id=event_id,
             trace_id=trace_id,
@@ -227,7 +227,7 @@ class DecisionEvent:
         return _canonical(self.to_dict())
 
     @classmethod
-    def from_dict(cls, value: dict[str, Any]) -> "DecisionEvent":
+    def from_dict(cls, value: dict[str, Any]) -> DecisionEvent:
         required = {
             "event_id", "trace_id", "policy_fingerprint", "state_fingerprint",
             "action_fingerprint", "context_fingerprint", "actor_id", "capability",
@@ -303,7 +303,7 @@ class AuditLog:
         Path(path).write_text(self.to_jsonl(), encoding="utf-8")
 
     @classmethod
-    def from_jsonl(cls, path: str | Path) -> "AuditLog":
+    def from_jsonl(cls, path: str | Path) -> AuditLog:
         events = []
         for line_no, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), start=1):
             if not line.strip():

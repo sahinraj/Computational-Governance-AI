@@ -6,12 +6,12 @@ import hashlib
 import json
 import math
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Iterable, Optional
+from typing import Any
 
 from .compiler import CompiledPolicy, compile_policy
 from .model import DecisionKind
-
 
 POLICY_BUNDLE_VERSION = "1.0"
 _SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
@@ -42,10 +42,11 @@ def _version_key(value: str) -> tuple[int, int, int]:
     match = _SEMVER.fullmatch(value)
     if match is None:
         raise VersioningError(f"policy version must be stable semver, got {value!r}")
-    return tuple(int(part) for part in match.groups())
+    major, minor, patch = (int(part) for part in match.groups())
+    return major, minor, patch
 
 
-def _predicate_dict(rule) -> Optional[dict[str, Any]]:
+def _predicate_dict(rule) -> dict[str, Any] | None:
     predicate = rule.predicate_spec
     if predicate is None:
         return None
@@ -139,10 +140,10 @@ class PolicyBundle:
         *,
         policy_id: str,
         policy_version: str,
-        roles: Optional[Iterable[str]] = None,
+        roles: Iterable[str] | None = None,
         default_decision: DecisionKind | str = DecisionKind.ALLOW,
-        provenance: Optional[dict[str, Any]] = None,
-    ) -> "PolicyBundle":
+        provenance: dict[str, Any] | None = None,
+    ) -> PolicyBundle:
         role_set = None if roles is None else set(roles)
         policy = compile_policy(
             source,
@@ -174,8 +175,8 @@ class PolicyBundle:
         source: str,
         policy_id: str,
         policy_version: str,
-        provenance: Optional[dict[str, Any]] = None,
-    ) -> "PolicyBundle":
+        provenance: dict[str, Any] | None = None,
+    ) -> PolicyBundle:
         """Create a bundle from a compiled policy and its authoritative source."""
         bundle = cls(
             policy_id=policy_id,
@@ -214,7 +215,7 @@ class PolicyBundle:
         return _canonical(self.to_dict())
 
     @classmethod
-    def from_dict(cls, value: dict[str, Any]) -> "PolicyBundle":
+    def from_dict(cls, value: dict[str, Any]) -> PolicyBundle:
         if not isinstance(value, dict):
             raise VersioningError("policy bundle must be an object")
         required = {
@@ -245,14 +246,14 @@ class PolicyBundle:
         return bundle
 
     @classmethod
-    def from_json(cls, value: str) -> "PolicyBundle":
+    def from_json(cls, value: str) -> PolicyBundle:
         try:
             parsed = json.loads(value)
         except json.JSONDecodeError as exc:
             raise VersioningError(f"invalid policy bundle JSON: {exc}") from exc
         return cls.from_dict(parsed)
 
-    def diff(self, other: "PolicyBundle") -> dict[str, Any]:
+    def diff(self, other: PolicyBundle) -> dict[str, Any]:
         """Return stable semantic changes between two bundles."""
         if not isinstance(other, PolicyBundle):
             raise VersioningError("policy diff requires another PolicyBundle")
@@ -301,7 +302,7 @@ class PolicyVersionEvent:
     event_id: str
     policy_id: str
     event: str
-    from_version: Optional[str]
+    from_version: str | None
     to_version: str
     content_hash: str
     reason: str
@@ -388,7 +389,7 @@ class PolicyVersionStore:
             raise VersioningError(f"no active policy for {policy_id}")
         return self._bundles[policy_id][version]
 
-    def history(self, policy_id: Optional[str] = None) -> tuple[PolicyVersionEvent, ...]:
+    def history(self, policy_id: str | None = None) -> tuple[PolicyVersionEvent, ...]:
         if policy_id is None:
             return tuple(self._events)
         return tuple(event for event in self._events if event.policy_id == policy_id)
@@ -396,7 +397,7 @@ class PolicyVersionStore:
     def _event(
         self,
         bundle: PolicyBundle,
-        previous: Optional[str],
+        previous: str | None,
         event_type: str,
         reason: str,
     ) -> PolicyVersionEvent:

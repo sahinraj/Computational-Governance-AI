@@ -13,10 +13,10 @@ import json
 import math
 import threading
 import time
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Iterable, Mapping, Protocol
-
+from typing import Any, Protocol
 
 TELEMETRY_SCHEMA_VERSION = "1.0"
 

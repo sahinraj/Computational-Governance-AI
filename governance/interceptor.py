@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
-from typing import Callable, Optional
 
 from .approval import ApprovalError, ApprovalManager
 from .audit import AuditLog, DecisionEvent
@@ -23,14 +23,14 @@ class InterceptionResult:
     decision: Decision
     executed: bool
     value: object = None
-    initial_decision: Optional[Decision] = None
-    approval_request_id: Optional[str] = None
+    initial_decision: Decision | None = None
+    approval_request_id: str | None = None
 
 
 class ApprovalStub:
     """Deterministic human-approval adapter for tests and integrations."""
 
-    def __init__(self, decisions: Optional[dict[str, bool]] = None, default: bool = False):
+    def __init__(self, decisions: dict[str, bool] | None = None, default: bool = False):
         self.decisions = dict(decisions or {})
         self.default = default
         self.requests: list[tuple[str, str, str]] = []
@@ -49,10 +49,10 @@ class Interceptor:
         *,
         mode: InterceptorMode | str = InterceptorMode.SHADOW,
         delegation=None,
-        approval_handler: Optional[Callable[[str, Action, Decision], bool]] = None,
-        approval_manager: Optional[ApprovalManager] = None,
-        logger: Optional[logging.Logger] = None,
-        audit_log: Optional[AuditLog] = None,
+        approval_handler: Callable[[str, Action, Decision], bool] | None = None,
+        approval_manager: ApprovalManager | None = None,
+        logger: logging.Logger | None = None,
+        audit_log: AuditLog | None = None,
         trace_id: str = "default",
     ):
         self.policy = policy
@@ -72,8 +72,8 @@ class Interceptor:
         context: Context,
         decision: Decision,
         *,
-        executed: Optional[bool] = None,
-        outcome: Optional[str] = None,
+        executed: bool | None = None,
+        outcome: str | None = None,
     ) -> None:
         event_id = f"{self.trace_id}-{self._next_event_id:04d}"
         self._next_event_id += 1
@@ -167,7 +167,11 @@ class Interceptor:
                 approval_request_id=request.id,
             )
 
-        if decision.kind is DecisionKind.ESCALATE and self.approval_handler is not None:
+        if (
+            decision.kind is DecisionKind.ESCALATE
+            and decision.role is not None  # always set for ESCALATE; narrows the type
+            and self.approval_handler is not None
+        ):
             approved = self.approval_handler(decision.role, action, decision)
             if approved:
                 decision = Decision(
@@ -208,7 +212,7 @@ class Interceptor:
         context: Context,
         operation: Callable[[], object],
         *,
-        now: Optional[float] = None,
+        now: float | None = None,
     ) -> InterceptionResult:
         """Resume one approved request after rechecking its exact state."""
         if self.mode is InterceptorMode.SHADOW:

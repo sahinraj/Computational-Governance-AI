@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, Protocol
+from typing import Any, Protocol
 
 from .protocol import DecisionEnvelope, ProtocolError, ToolCallEnvelope
 
@@ -23,7 +24,7 @@ class ConformanceCase:
     expected: DecisionEnvelope
 
     @classmethod
-    def from_dict(cls, value: Mapping[str, Any]) -> "ConformanceCase":
+    def from_dict(cls, value: Mapping[str, Any]) -> ConformanceCase:
         case_id = str(value.get("case_id", ""))
         if not case_id:
             raise ProtocolError("conformance case_id is required")

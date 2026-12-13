@@ -21,8 +21,7 @@ from governance import (
     compile_policy,
     replay_event,
 )
-from governance.model import Actor, Capability, Context, DecisionKind, Action
-
+from governance.model import Action, Actor, Capability, Context, DecisionKind
 
 TRUST_DOMAIN = "prod.example"
 

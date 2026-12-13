@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Iterable, Optional
+from typing import Any
 
 from .model import Actor, Capability
 
@@ -27,10 +28,10 @@ class Grant:
     to_actor: str
     capability: Capability
     depth: int
-    expires_at: Optional[float] = None
-    parent_grant_id: Optional[str] = None
-    granting_rule_id: Optional[str] = None
-    identity_reference: Optional[str] = None
+    expires_at: float | None = None
+    parent_grant_id: str | None = None
+    granting_rule_id: str | None = None
+    identity_reference: str | None = None
 
 
 @dataclass(frozen=True)
@@ -41,13 +42,13 @@ class AuthorityProof:
     source: str
     path: tuple[str, ...] = ()
     reason: str = ""
-    identity_reference: Optional[str] = None
+    identity_reference: str | None = None
 
 
 class DelegationGraph:
     """A graph whose validity is recomputed on every authority check."""
 
-    def __init__(self, intrinsic: Optional[dict[str, Iterable[str]]] = None):
+    def __init__(self, intrinsic: dict[str, Iterable[str]] | None = None):
         self._intrinsic: dict[str, set[str]] = {
             actor: set(capabilities) for actor, capabilities in (intrinsic or {}).items()
         }
@@ -65,7 +66,7 @@ class DelegationGraph:
         )
 
     def _valid_grant(
-        self, grant: Grant, now: float, seen: Optional[set[str]] = None
+        self, grant: Grant, now: float, seen: set[str] | None = None
     ) -> bool:
         seen = set() if seen is None else seen
         if grant.id in seen:
@@ -88,7 +89,7 @@ class DelegationGraph:
             return False
         return self._valid_grant(parent, now, seen)
 
-    def _source_grant(self, grantor: str, capability: Capability, now: float) -> Optional[Grant]:
+    def _source_grant(self, grantor: str, capability: Capability, now: float) -> Grant | None:
         candidates = [
             grant for grant in self._grants.values()
             if grant.to_actor == grantor
@@ -101,7 +102,7 @@ class DelegationGraph:
     def _grant_path(self, grant: Grant) -> tuple[str, ...]:
         """Return a root-to-leaf grant path for a validated grant."""
         path: list[str] = []
-        current: Optional[Grant] = grant
+        current: Grant | None = grant
         seen: set[str] = set()
         while current is not None:
             if current.id in seen:
@@ -144,10 +145,10 @@ class DelegationGraph:
         *,
         scope: Capability | str | None = None,
         depth: int = 0,
-        expires_at: Optional[float] = None,
+        expires_at: float | None = None,
         now: float = 0.0,
-        granting_rule_id: Optional[str] = None,
-        identity_reference: Optional[str] = None,
+        granting_rule_id: str | None = None,
+        identity_reference: str | None = None,
     ) -> Grant:
         if depth < 0:
             raise DelegationError("grant depth cannot be negative")
@@ -221,7 +222,7 @@ class DelegationGraph:
         capability: Capability | str,
         now: float = 0.0,
         *,
-        identity_reference: Optional[str] = None,
+        identity_reference: str | None = None,
     ) -> AuthorityProof:
         """Return deterministic provenance for intrinsic or delegated authority."""
         actor_id = _actor_id(actor)
@@ -302,7 +303,7 @@ class DelegationGraph:
     to_snapshot = snapshot
 
     @classmethod
-    def from_snapshot(cls, snapshot: dict[str, Any]) -> "DelegationGraph":
+    def from_snapshot(cls, snapshot: dict[str, Any]) -> DelegationGraph:
         """Restore a graph, rejecting malformed state before it is usable."""
         if not isinstance(snapshot, dict) or snapshot.get("schema_version") != "1.0":
             raise DelegationError("unsupported or missing delegation snapshot version")

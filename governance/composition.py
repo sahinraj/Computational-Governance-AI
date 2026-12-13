@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable, Optional
 
 from .model import Action, Context, Decision, DecisionKind, Disposition
 from .rule import PredicateSpec, Result, Rule
@@ -20,8 +20,21 @@ _SEVERITY = {
 }
 
 
+def _threshold_at_most(lower: int | float | str, upper: int | float | str) -> bool:
+    """True when ``lower <= upper`` is provable.
+
+    A numeric bound and a string bound cannot be ordered, so containment is
+    unprovable and the caller rejects the child policy instead of crashing.
+    """
+    if isinstance(lower, str) and isinstance(upper, str):
+        return lower <= upper
+    if not isinstance(lower, str) and not isinstance(upper, str):
+        return lower <= upper
+    return False
+
+
 def _predicate_is_at_least_as_restrictive(
-    parent: Optional[PredicateSpec], child: Optional[PredicateSpec]
+    parent: PredicateSpec | None, child: PredicateSpec | None
 ) -> bool:
     if parent is None:
         return True
@@ -29,9 +42,9 @@ def _predicate_is_at_least_as_restrictive(
         return False
     if parent.operator == child.operator:
         if parent.operator in ("<=", "<"):
-            return child.threshold <= parent.threshold
+            return _threshold_at_most(child.threshold, parent.threshold)
         if parent.operator in (">=", ">"):
-            return child.threshold >= parent.threshold
+            return _threshold_at_most(parent.threshold, child.threshold)
         if parent.operator == "==":
             return child.threshold == parent.threshold
         if parent.operator == "!=":

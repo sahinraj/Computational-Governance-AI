@@ -6,12 +6,12 @@ import json
 import os
 import sqlite3
 import threading
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Mapping, Optional, Protocol
+from typing import Any, Protocol
 
 from .audit import AuditLog, DecisionEvent
-
 
 STORE_VERSION = "1.0"
 
@@ -127,8 +127,8 @@ class DurableIdempotencyRecord:
     key: str
     request_hash: str
     status: str
-    response_status: Optional[int] = None
-    response: Optional[dict[str, Any]] = None
+    response_status: int | None = None
+    response: dict[str, Any] | None = None
     acquired: bool = False
 
 
@@ -138,7 +138,7 @@ class ExecutionClaim:
     key: str
     claim_id: str
     status: str
-    outcome: Optional[dict[str, Any]] = None
+    outcome: dict[str, Any] | None = None
     acquired: bool = False
 
 
@@ -151,7 +151,7 @@ class Repository(Protocol):
         key: str,
         payload: Mapping[str, Any],
         *,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> DurableRecord:
         """Create or compare-and-swap one JSON state record."""
 
@@ -187,7 +187,7 @@ class Repository(Protocol):
         claim_id: str,
         *,
         status: str,
-        outcome: Optional[Mapping[str, Any]] = None,
+        outcome: Mapping[str, Any] | None = None,
     ) -> ExecutionClaim:
         """Commit an immutable execution outcome."""
 
@@ -209,7 +209,7 @@ class SQLiteGovernanceStore:
         path: str | Path,
         *,
         busy_timeout_ms: int = 5000,
-        failpoint: Optional[Callable[[str], None]] = None,
+        failpoint: Callable[[str], None] | None = None,
     ):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -338,7 +338,7 @@ class SQLiteGovernanceStore:
         key: str,
         payload: Mapping[str, Any],
         *,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> DurableRecord:
         if not isinstance(kind, str) or not kind or not isinstance(key, str) or not key:
             raise StoreError("durable state kind and key must be non-empty strings")
@@ -407,7 +407,7 @@ class SQLiteGovernanceStore:
         policy_version: str,
         bundle: Mapping[str, Any],
         *,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> DurableRecord:
         return self.save_state(
             "policy",
@@ -424,7 +424,7 @@ class SQLiteGovernanceStore:
         scope: str,
         snapshot: Mapping[str, Any],
         *,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> DurableRecord:
         return self.save_state("grants", scope, snapshot, expected_revision=expected_revision)
 
@@ -436,7 +436,7 @@ class SQLiteGovernanceStore:
         scope: str,
         snapshot: Mapping[str, Any],
         *,
-        expected_revision: Optional[int] = None,
+        expected_revision: int | None = None,
     ) -> DurableRecord:
         return self.save_state("approvals", scope, snapshot, expected_revision=expected_revision)
 
@@ -470,7 +470,9 @@ class SQLiteGovernanceStore:
                 )
             except sqlite3.IntegrityError as exc:
                 raise StoreError(f"duplicate audit event {event.event_id}") from exc
-            return StoredAuditEvent(int(cursor.lastrowid), event, timestamp)
+            if cursor.lastrowid is None:
+                raise StoreError(f"audit event {event.event_id} was not assigned a sequence")
+            return StoredAuditEvent(cursor.lastrowid, event, timestamp)
 
         return self._transaction(operation)
 
@@ -677,7 +679,7 @@ class SQLiteGovernanceStore:
         claim_id: str,
         *,
         status: str,
-        outcome: Optional[Mapping[str, Any]] = None,
+        outcome: Mapping[str, Any] | None = None,
     ) -> ExecutionClaim:
         if status not in {"succeeded", "failed", "unknown"}:
             raise StoreError("execution status must be succeeded, failed, or unknown")
@@ -737,7 +739,7 @@ class SQLiteGovernanceStore:
             raise StoreError(f"could not create durable backup {destination}: {exc}") from exc
 
     @classmethod
-    def restore(cls, backup: str | Path, destination: str | Path) -> "SQLiteGovernanceStore":
+    def restore(cls, backup: str | Path, destination: str | Path) -> SQLiteGovernanceStore:
         """Restore a validated backup into a new store path."""
         backup = Path(backup)
         destination = Path(destination)
@@ -769,7 +771,7 @@ class SQLiteGovernanceStore:
             except sqlite3.Error as exc:
                 raise StoreError(f"could not close durable store {self.path}: {exc}") from exc
 
-    def __enter__(self) -> "SQLiteGovernanceStore":
+    def __enter__(self) -> SQLiteGovernanceStore:
         return self
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:

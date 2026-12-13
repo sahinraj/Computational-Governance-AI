@@ -8,9 +8,9 @@ without importing this repository's reference classes.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Optional
-
+from typing import Any
 
 PROTOCOL_VERSION = "1.0"
 AUDIT_EVENT_VERSION = "1.0"
@@ -60,7 +60,7 @@ class ToolCallEnvelope:
         object.__setattr__(self, "context", dict(self.context))
 
     @classmethod
-    def from_dict(cls, value: Mapping[str, Any]) -> "ToolCallEnvelope":
+    def from_dict(cls, value: Mapping[str, Any]) -> ToolCallEnvelope:
         _required(value, {"protocol_version", "request_id", "actor", "capability", "params", "context"})
         version = _version(value)
         return cls(
@@ -86,7 +86,7 @@ class ToolCallEnvelope:
 @dataclass(frozen=True)
 class DecisionEnvelope:
     decision: str
-    role: Optional[str] = None
+    role: str | None = None
     reason: str = ""
     matched_rules: tuple[str, ...] = ()
     authority_source: str = ""
@@ -115,7 +115,7 @@ class DecisionEnvelope:
             raise ProtocolError("approval threshold requires approval roles")
 
     @classmethod
-    def from_dict(cls, value: Mapping[str, Any]) -> "DecisionEnvelope":
+    def from_dict(cls, value: Mapping[str, Any]) -> DecisionEnvelope:
         _required(value, {"protocol_version", "decision", "role", "reason", "matched_rules"})
         return cls(
             decision=str(value["decision"]),
@@ -155,10 +155,10 @@ class AuditEventEnvelope:
     actor_id: str
     capability: str
     mode: str
-    executed: Optional[bool] = None
-    outcome: Optional[str] = None
+    executed: bool | None = None
+    outcome: str | None = None
     event_version: str = AUDIT_EVENT_VERSION
-    identity_reference: Optional[str] = None
+    identity_reference: str | None = None
     identity_roles: tuple[str, ...] = ()
 
     def __post_init__(self):
@@ -170,7 +170,7 @@ class AuditEventEnvelope:
             raise ProtocolError("mode must be shadow or enforce")
 
     @classmethod
-    def from_dict(cls, value: Mapping[str, Any]) -> "AuditEventEnvelope":
+    def from_dict(cls, value: Mapping[str, Any]) -> AuditEventEnvelope:
         _required(value, {
             "event_version", "event_id", "trace_id", "policy_fingerprint",
             "state_fingerprint", "action_fingerprint", "context_fingerprint",

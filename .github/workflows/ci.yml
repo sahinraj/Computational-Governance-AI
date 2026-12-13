@@ -10,6 +10,21 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dev dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: python -m ruff check --output-format=github .
+      - name: Type check (mypy)
+        run: python -m mypy
+
   test:
     runs-on: ubuntu-latest
     strategy:
@@ -23,8 +38,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install dev dependencies
         run: python -m pip install -r requirements-dev.txt
-      - name: Run tests
-        run: python -m pytest -q
+      - name: Run tests with coverage
+        run: python -m coverage run -m pytest -q
+      - name: Enforce coverage threshold
+        run: python -m coverage report
       - name: Validate GovernanceBench and evaluation
         run: python -m evaluation.run_benchmark --check
       - name: Validate conformance protocol

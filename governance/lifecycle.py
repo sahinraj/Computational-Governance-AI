@@ -11,11 +11,12 @@ from __future__ import annotations
 import hashlib
 import math
 import time
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Iterable, Mapping, Optional
+from typing import Any
 
-from .audit import action_fingerprint, context_fingerprint, policy_fingerprint
+from .audit import action_fingerprint, context_fingerprint
 from .model import Action, Context, Decision, DecisionKind
 from .telemetry import POLICY_LIFECYCLE, TelemetryCollector
 from .versioning import PolicyBundle, VersioningError
@@ -67,8 +68,8 @@ class PolicyLifecycleEvent:
     event: str
     from_state: PolicyLifecycleState
     to_state: PolicyLifecycleState
-    environment: Optional[str]
-    actor_id: Optional[str]
+    environment: str | None
+    actor_id: str | None
     reason: str
     attributes: Mapping[str, Any] = field(default_factory=dict)
 
@@ -123,7 +124,7 @@ class DecisionSnapshot:
     """Comparable decision output that never stores raw tool parameters."""
 
     kind: str
-    role: Optional[str]
+    role: str | None
     reason: str
     matched_rules: tuple[str, ...]
     authority_source: str
@@ -132,7 +133,7 @@ class DecisionSnapshot:
     approval_threshold: int
 
     @classmethod
-    def from_decision(cls, decision: Decision) -> "DecisionSnapshot":
+    def from_decision(cls, decision: Decision) -> DecisionSnapshot:
         return cls(
             kind=decision.kind.value,
             role=decision.role,
@@ -163,7 +164,7 @@ class SimulationCaseResult:
     action_fingerprint: str
     context_fingerprint: str
     candidate: DecisionSnapshot
-    baseline: Optional[DecisionSnapshot]
+    baseline: DecisionSnapshot | None
     changed: bool
 
     def to_dict(self) -> dict[str, Any]:
@@ -181,7 +182,7 @@ class SimulationCaseResult:
 class SimulationReport:
     policy_id: str
     candidate_version: str
-    baseline_version: Optional[str]
+    baseline_version: str | None
     cases: tuple[SimulationCaseResult, ...]
     generated_at: float
 
@@ -233,10 +234,10 @@ class PolicyLifecycleRecord:
     content_hash: str
     owner: str
     state: PolicyLifecycleState
-    environment: Optional[str]
+    environment: str | None
     environment_states: Mapping[str, PolicyLifecycleState]
-    expires_at: Optional[float]
-    simulation: Optional[SimulationReport]
+    expires_at: float | None
+    simulation: SimulationReport | None
     canaries: Mapping[str, CanaryReport]
     approvals: Mapping[str, tuple[PolicyApproval, ...]]
 
@@ -265,10 +266,10 @@ class PolicyLifecycleRecord:
 class _LifecycleEntry:
     bundle: PolicyBundle
     owner: str
-    expires_at: Optional[float]
+    expires_at: float | None
     state: PolicyLifecycleState = PolicyLifecycleState.DRAFT
     environment_states: dict[str, PolicyLifecycleState] = field(default_factory=dict)
-    simulation: Optional[SimulationReport] = None
+    simulation: SimulationReport | None = None
     canaries: dict[str, CanaryReport] = field(default_factory=dict)
 
 
@@ -281,7 +282,7 @@ class PolicyLifecycleManager:
         production_approval_threshold: int = 2,
         approver_roles: Iterable[str] = (),
         expiry_mode: PolicyExpiryMode | str = PolicyExpiryMode.FAIL_CLOSED,
-        telemetry: Optional[TelemetryCollector] = None,
+        telemetry: TelemetryCollector | None = None,
         clock: Callable[[], float] = time.time,
     ):
         if (
@@ -322,7 +323,7 @@ class PolicyLifecycleManager:
         policy_id: str,
         version: str,
         *,
-        environment: Optional[str] = None,
+        environment: str | None = None,
     ) -> PolicyLifecycleRecord:
         """Return a read-only status view suitable for operators and APIs."""
         policy_id = _non_empty(policy_id, "policy_id")
@@ -340,7 +341,11 @@ class PolicyLifecycleManager:
             policy_version=entry.bundle.policy_version,
             content_hash=entry.bundle.content_hash,
             owner=entry.owner,
-            state=entry.environment_states.get(environment, entry.state),
+            state=(
+                entry.state
+                if environment is None
+                else entry.environment_states.get(environment, entry.state)
+            ),
             environment=environment,
             environment_states=dict(entry.environment_states),
             expires_at=entry.expires_at,
@@ -375,9 +380,9 @@ class PolicyLifecycleManager:
         from_state: PolicyLifecycleState,
         to_state: PolicyLifecycleState,
         reason: str,
-        environment: Optional[str] = None,
-        actor_id: Optional[str] = None,
-        attributes: Optional[Mapping[str, Any]] = None,
+        environment: str | None = None,
+        actor_id: str | None = None,
+        attributes: Mapping[str, Any] | None = None,
     ) -> PolicyLifecycleEvent:
         record = PolicyLifecycleEvent(
             event_id=f"policy-lifecycle-{self._next_event_id:04d}",
@@ -415,7 +420,7 @@ class PolicyLifecycleManager:
         bundle: PolicyBundle,
         *,
         owner: str,
-        expires_at: Optional[float] = None,
+        expires_at: float | None = None,
         reason: str = "policy authored",
     ) -> PolicyLifecycleEvent:
         if not isinstance(bundle, PolicyBundle):
@@ -446,7 +451,7 @@ class PolicyLifecycleManager:
         policy_id: str,
         version: str,
         *,
-        actor_id: Optional[str] = None,
+        actor_id: str | None = None,
         reason: str = "policy validation passed",
     ) -> PolicyLifecycleEvent:
         entry = self._entry(policy_id, version)
@@ -484,7 +489,7 @@ class PolicyLifecycleManager:
         candidate: PolicyBundle,
         cases: Iterable[SimulationCase],
         *,
-        baseline: Optional[PolicyBundle],
+        baseline: PolicyBundle | None,
     ) -> SimulationReport:
         normalized = tuple(cases)
         if len({case.case_id for case in normalized}) != len(normalized):
@@ -525,9 +530,9 @@ class PolicyLifecycleManager:
         version: str,
         cases: Iterable[SimulationCase],
         *,
-        baseline: Optional[PolicyBundle] = None,
+        baseline: PolicyBundle | None = None,
         environment: str = "production",
-        actor_id: Optional[str] = None,
+        actor_id: str | None = None,
         reason: str = "policy dry run",
     ) -> SimulationReport:
         entry = self._entry(policy_id, version)
@@ -562,11 +567,11 @@ class PolicyLifecycleManager:
         version: str,
         cases: Iterable[SimulationCase],
         *,
-        baseline: Optional[PolicyBundle] = None,
+        baseline: PolicyBundle | None = None,
         environment: str = "production",
         sample_rate: float = 1.0,
         max_changed_decisions: int = 0,
-        actor_id: Optional[str] = None,
+        actor_id: str | None = None,
         reason: str = "policy canary evaluated",
     ) -> CanaryReport:
         entry = self._entry(policy_id, version)
@@ -685,8 +690,8 @@ class PolicyLifecycleManager:
         *,
         environment: str = "production",
         reason: str = "policy deployed",
-        actor_id: Optional[str] = None,
-        canary_report: Optional[CanaryReport] = None,
+        actor_id: str | None = None,
+        canary_report: CanaryReport | None = None,
     ) -> PolicyLifecycleEvent:
         entry = self._entry(policy_id, version)
         environment = _non_empty(environment, "environment")
@@ -750,8 +755,8 @@ class PolicyLifecycleManager:
         from_environment: str,
         to_environment: str,
         reason: str = "policy promoted",
-        actor_id: Optional[str] = None,
-        canary_report: Optional[CanaryReport] = None,
+        actor_id: str | None = None,
+        canary_report: CanaryReport | None = None,
     ) -> PolicyLifecycleEvent:
         source = self.current(policy_id, from_environment)
         if source.policy_version != version:
@@ -772,7 +777,7 @@ class PolicyLifecycleManager:
         target_version: str,
         environment: str = "production",
         reason: str,
-        actor_id: Optional[str] = None,
+        actor_id: str | None = None,
     ) -> PolicyLifecycleEvent:
         environment = _non_empty(environment, "environment")
         current_version = self._active.get((policy_id, environment))
@@ -813,7 +818,7 @@ class PolicyLifecycleManager:
             attributes={"replaced_version": current_version},
         )
 
-    def monitor(self, *, now: Optional[float] = None) -> tuple[PolicyLifecycleEvent, ...]:
+    def monitor(self, *, now: float | None = None) -> tuple[PolicyLifecycleEvent, ...]:
         current = _finite_time(self.clock() if now is None else now, "monitor time")
         events = []
         for (policy_id, environment), version in tuple(self._active.items()):
@@ -835,7 +840,7 @@ class PolicyLifecycleManager:
             ))
         return tuple(events)
 
-    def current(self, policy_id: str, environment: str = "production", *, now: Optional[float] = None) -> PolicyBundle:
+    def current(self, policy_id: str, environment: str = "production", *, now: float | None = None) -> PolicyBundle:
         self.monitor(now=now)
         version = self._active.get((_non_empty(policy_id, "policy_id"), _non_empty(environment, "environment")))
         if version is None:
@@ -849,7 +854,7 @@ class PolicyLifecycleManager:
         context: Context,
         *,
         environment: str = "production",
-        now: Optional[float] = None,
+        now: float | None = None,
     ) -> Decision:
         try:
             return self.current(policy_id, environment, now=now).compile().evaluate(action, context)

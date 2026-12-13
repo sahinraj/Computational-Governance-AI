@@ -8,9 +8,9 @@ on state and action, never on execution outcome.
 
 from __future__ import annotations
 
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional
 
 
 class Disposition(str, Enum):
@@ -33,7 +33,7 @@ class Decision:
     matched_rules make every decision auditable.
     """
     kind: DecisionKind
-    role: Optional[str] = None
+    role: str | None = None
     reason: str = ""
     matched_rules: tuple[str, ...] = ()
     authority_source: str = ""
@@ -63,7 +63,7 @@ class Actor:
     id: str
     authority_level: int
     cls: str = "agent"  # 'class' is reserved; cls maps to the model's actor class
-    capabilities: frozenset[str] = field(default_factory=frozenset)
+    capabilities: AbstractSet[str] = field(default_factory=frozenset)
 
     def __post_init__(self):
         # Accept a normal set/list at the API boundary while keeping the model
@@ -79,7 +79,7 @@ class Capability:
     """
     name: str
 
-    def is_descendant_of(self, other: "Capability") -> bool:
+    def is_descendant_of(self, other: Capability) -> bool:
         if self.name == other.name:
             return True
         return self.name.startswith(other.name + ".")
@@ -91,7 +91,7 @@ class Action:
     actor: Actor
     capability: Capability
     params: dict = field(default_factory=dict)
-    identity_reference: Optional[str] = None
+    identity_reference: str | None = None
     identity_roles: tuple[str, ...] = ()
 
     def __post_init__(self):
@@ -116,12 +116,12 @@ class Context:
     prior_approvals: tuple[str, ...] = ()
     now: float = 0.0
 
-    def with_approval(self, role: str) -> "Context":
+    def with_approval(self, role: str) -> Context:
         """Return the next immutable context after a human approval."""
         if role in self.prior_approvals:
             return self
         return Context(
             budget_used=self.budget_used,
-            prior_approvals=self.prior_approvals + (role,),
+            prior_approvals=(*self.prior_approvals, role),
             now=self.now,
         )
