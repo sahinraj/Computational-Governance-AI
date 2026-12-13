@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fixed a constraint bypass: caller-supplied tool parameters could shadow
+  trusted fields (`actor.authority_level`, `actor.class`, `actor.id`,
+  `budget_used`, `now`, `prior_approvals_count`) in policy constraints.
+  Trusted actor and context fields now always win; added unit and
+  service-level regression tests.
 - Added the M32 reproducibility package: `python -m evaluation.reproduce`
   regenerates every report, verifies inputs and outputs against a hashed,
   timestamp-free `reports/MANIFEST.json`, and fails on unregistered or drifted

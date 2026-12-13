@@ -41,8 +41,10 @@ _OPS = {
 
 
 def _field_value(field_name: str, actor, params, context):
-    if field_name in params:
-        return params[field_name]
+    # Trusted actor and context fields are resolved first. A caller-supplied
+    # parameter with the same name must never shadow them, or a tool call
+    # could satisfy a constraint such as ``actor.authority_level >= 5`` by
+    # sending that key in its params.
     if field_name in ("budget_used", "context.budget_used"):
         return context.budget_used
     if field_name in ("now", "context.now"):
@@ -55,6 +57,8 @@ def _field_value(field_name: str, actor, params, context):
         return actor.authority_level
     if field_name == "actor.id":
         return actor.id
+    if field_name in params:
+        return params[field_name]
     return None
 
 
