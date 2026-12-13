@@ -117,6 +117,15 @@ python -m governance conformance
 python -m governance assurance --check
 ```
 
+Operators can inspect and reconcile a durable SQLite store without starting
+the service. See the [operator guide](docs/operator-guide.md#operator-cli):
+
+```bash
+python -m governance operator summary --store governance.db
+python -m governance operator audit-verify --store governance.db
+python -m governance operator executions --store governance.db --check
+```
+
 Parse a policy and evaluate a rule:
 
 ```python

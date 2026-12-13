@@ -8,10 +8,11 @@ from pathlib import Path
 from typing import Any
 
 from .audit import AuditLog, replay_event
-from .interceptor import Interceptor
-from .model import Action, Actor, Capability, Context
 from .compiler import compile_policy
+from .interceptor import Interceptor
 from .lifecycle import PolicyLifecycleManager, SimulationCase
+from .model import Action, Actor, Capability, Context
+from .operations import add_operator_parser, run_operator
 from .versioning import PolicyBundle
 
 
@@ -131,6 +132,7 @@ def _build_parser() -> argparse.ArgumentParser:
     assurance.add_argument("--traces", type=int, default=1000)
     assurance.add_argument("--output", type=Path)
     assurance.add_argument("--check", action="store_true")
+    add_operator_parser(subparsers)
     return parser
 
 
@@ -304,6 +306,8 @@ def main(argv: list[str] | None = None) -> int:
         report = run_conformance(cases, TranscriptAdapter(cases))
         print(json.dumps(report.to_dict(), indent=2, sort_keys=True))
         return 0 if report.accuracy == 1.0 else 1
+    if args.command == "operator":
+        return run_operator(args)
     if args.command == "assurance":
         from evaluation.model_assurance import run_assurance
         report = run_assurance(seed=args.seed, traces=args.traces)

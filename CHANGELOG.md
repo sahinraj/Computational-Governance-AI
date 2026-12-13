@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Added the operator audit and reconciliation CLI (`python -m governance
+  operator`), a Phase 6 pilot prerequisite. It opens an existing SQLite store
+  without creating one and provides `summary`, `audit-verify` (sequence gaps,
+  truncated tail, corrupt payloads, clock regressions, and enforce-mode
+  executions without an `Allow` outcome), `audit-list`, `executions` (with a
+  `--check` exit code for monitoring), `reconcile`, and `findings`.
+  Reconciliation is a dry run unless `--apply` is given, requires an operator,
+  reason, and verdict, refuses young claims and worker-committed outcomes, and
+  records one immutable finding per claim in the same transaction as the claim
+  update.
 - Fixed a constraint bypass: caller-supplied tool parameters could shadow
   trusted fields (`actor.authority_level`, `actor.class`, `actor.id`,
   `budget_used`, `now`, `prior_approvals_count`) in policy constraints.
