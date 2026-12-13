@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Callable, Mapping, Optional
+from typing import Any, cast
 
 from .identity import IdentityVerifier, VerifiedIdentity
 from .interceptor import InterceptionResult, Interceptor, InterceptorMode
@@ -21,8 +22,8 @@ class ToolCall:
     actor: Actor
     capability: Capability | str
     params: Mapping[str, Any] = field(default_factory=dict)
-    request_id: Optional[str] = None
-    credential: Optional[Mapping[str, Any]] = None
+    request_id: str | None = None
+    credential: Mapping[str, Any] | None = None
 
     def __post_init__(self):
         capability = (
@@ -41,10 +42,15 @@ class ToolCall:
                 raise RuntimeAdapterError("identity credential must be an object")
             object.__setattr__(self, "credential", dict(self.credential))
 
-    def to_action(self, identity: Optional[VerifiedIdentity] = None) -> Action:
+    @property
+    def resolved_capability(self) -> Capability:
+        """The capability, which __post_init__ always normalizes to a Capability."""
+        return cast(Capability, self.capability)
+
+    def to_action(self, identity: VerifiedIdentity | None = None) -> Action:
         return Action(
             self.actor,
-            self.capability,
+            self.resolved_capability,
             dict(self.params),
             identity_reference=None if identity is None else identity.identity_reference,
             identity_roles=() if identity is None else identity.roles,
@@ -53,7 +59,7 @@ class ToolCall:
     def to_dict(self) -> dict[str, Any]:
         return {
             "actor": self.actor.id,
-            "capability": self.capability.name,
+            "capability": self.resolved_capability.name,
             "params": dict(self.params),
             "request_id": self.request_id,
             "identity_credential_present": self.credential is not None,
@@ -68,7 +74,7 @@ class RuntimeAdapter:
         interceptor: Interceptor,
         *,
         shadow_error_mode: str = "allow",
-        identity_verifier: Optional[IdentityVerifier] = None,
+        identity_verifier: IdentityVerifier | None = None,
     ):
         if shadow_error_mode not in {"allow", "raise"}:
             raise RuntimeAdapterError("shadow_error_mode must be allow or raise")
@@ -85,7 +91,7 @@ class RuntimeAdapter:
         *,
         shadow: bool,
         operation: Callable[[], object],
-        request_id: Optional[str],
+        request_id: str | None,
     ) -> InterceptionResult:
         reason = f"governance error: {type(error).__name__}: {error}"
         decision = self.interceptor.record_governance_error(

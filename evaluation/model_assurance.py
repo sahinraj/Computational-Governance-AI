@@ -16,13 +16,12 @@ from governance import (
     ApprovalManager,
     Capability,
     Context,
+    DecisionKind,
     DelegationError,
     DelegationGraph,
-    DecisionKind,
     Interceptor,
     compile_policy,
 )
-
 
 DEFAULT_SEED = 20260809
 DEFAULT_TRACES = 1000
@@ -60,6 +59,11 @@ class AssuranceReport:
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), indent=2, sort_keys=True) + "\n"
+
+
+def _record(calls: list[str], entry: str, result: Any) -> Any:
+    calls.append(entry)
+    return result
 
 
 def _independent_authority_oracle(*, revoked: bool, now: float, expires_at: float) -> bool:
@@ -160,7 +164,8 @@ LAW-ASSURANCE
         manager = ApprovalManager(ttl=30, request_prefix=f"trace-{trace}")
         calls: list[str] = []
         interceptor = Interceptor(policy, mode="enforce", approval_manager=manager)
-        pending = interceptor.execute(action, context, lambda: calls.append("executed"))
+        pending = interceptor.execute(action, context, lambda: calls.append("executed"))  # noqa: B023 - invoked synchronously within this iteration
+        assert pending.approval_request_id is not None, "escalation must open an approval request"
         check(
             pending.decision.kind is DecisionKind.ESCALATE and pending.executed is False,
             trace,
@@ -196,7 +201,7 @@ LAW-ASSURANCE
             pending.approval_request_id,
             action,
             context,
-            lambda: calls.append("executed") or "ok",
+            lambda: _record(calls, "executed", "ok"),  # noqa: B023 - invoked synchronously within this iteration
         )
         check(
             resumed.decision.kind is DecisionKind.ALLOW and resumed.executed,
@@ -208,7 +213,7 @@ LAW-ASSURANCE
             pending.approval_request_id,
             action,
             context,
-            lambda: calls.append("replayed"),
+            lambda: calls.append("replayed"),  # noqa: B023 - invoked synchronously within this iteration
         )
         check(
             replay.decision.kind is DecisionKind.BLOCK and not replay.executed,

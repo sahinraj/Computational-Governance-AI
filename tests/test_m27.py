@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -21,7 +21,6 @@ from governance import (
     TelemetryCollector,
     compile_policy,
 )
-
 
 V1 = """
 LAW-PAYMENT
@@ -135,7 +134,7 @@ def test_production_deployment_requires_two_distinct_approvals_and_canary():
     manager.approve(
         "payments", "1.0.0", approver_id="security-1", role="SecurityLead"
     )
-    with pytest.raises(PolicyLifecycleError, match="role .* already voted"):
+    with pytest.raises(PolicyLifecycleError, match=r"role .* already voted"):
         manager.approve(
             "payments", "1.0.0", approver_id="security-2", role="SecurityLead"
         )

@@ -9,10 +9,10 @@ imports the reference implementation.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Optional
-
+from typing import Any
 
 CATEGORIES = (
     "authority_violations",
@@ -46,13 +46,13 @@ class Step:
     context: Mapping[str, Any]
     expected: str
     tests: str
-    expected_role: Optional[str] = None
+    expected_role: str | None = None
     before: tuple[Mapping[str, Any], ...] = ()
-    human_decision: Optional[str] = None
+    human_decision: str | None = None
     index: int = 0
 
     @classmethod
-    def from_dict(cls, value: Mapping[str, Any], index: int) -> "Step":
+    def from_dict(cls, value: Mapping[str, Any], index: int) -> Step:
         return cls(
             actor=str(value.get("actor", "")),
             capability=str(value.get("action", {}).get("capability", value.get("capability", ""))),
@@ -117,7 +117,7 @@ class Scenario:
     schema_version: str = "1.0"
 
     @classmethod
-    def from_dict(cls, value: Mapping[str, Any]) -> "Scenario":
+    def from_dict(cls, value: Mapping[str, Any]) -> Scenario:
         trace = tuple(
             Step.from_dict(item, index)
             for index, item in enumerate(value.get("trace", ()), start=1)
@@ -182,7 +182,7 @@ def validate_dataset(scenarios: Iterable[Scenario]) -> tuple[Scenario, ...]:
     return scenarios
 
 
-def load_scenarios(path: Optional[str | Path] = None) -> tuple[Scenario, ...]:
+def load_scenarios(path: str | Path | None = None) -> tuple[Scenario, ...]:
     dataset_path = Path(path) if path is not None else Path(__file__).parent / "data" / "scenarios.json"
     with dataset_path.open(encoding="utf-8") as handle:
         raw = json.load(handle)

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable, Optional
 
 from .composition import evaluate_rules, inherit_rules, validate_inheritance_graph
 from .model import Action, Context, Decision, DecisionKind
@@ -19,7 +19,7 @@ class CompileError(ValueError):
         super().__init__(f"{code}: {message}")
 
 
-def _validate_rules(rules: tuple[Rule, ...], roles: Optional[set[str]]) -> None:
+def _validate_rules(rules: tuple[Rule, ...], roles: set[str] | None) -> None:
     seen: dict[tuple, Rule] = {}
     ids: set[str] = set()
     for rule in rules:
@@ -73,7 +73,7 @@ class CompiledPolicy:
 def compile_policy(
     source_or_rules: str | Iterable[Rule],
     *,
-    roles: Optional[Iterable[str]] = None,
+    roles: Iterable[str] | None = None,
     parent_rules: Iterable[Rule] = (),
     default_decision: DecisionKind | str = DecisionKind.ALLOW,
 ) -> CompiledPolicy:

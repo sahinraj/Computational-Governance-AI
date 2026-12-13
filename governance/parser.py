@@ -62,7 +62,7 @@ def _field_value(field_name: str, actor, params, context):
     return None
 
 
-def _make_predicate(field_name: str, op_symbol: str, threshold: object):
+def _make_predicate(field_name: str, op_symbol: str, threshold: int | float | str):
     op = _OPS[op_symbol]
 
     def predicate(actor, params, context):
@@ -87,7 +87,7 @@ def _parse_authority(value: str, line_no: int) -> int:
     try:
         return int(v)
     except ValueError:
-        raise ParseError(line_no, f"invalid authority_level: {value!r}")
+        raise ParseError(line_no, f"invalid authority_level: {value!r}") from None
 
 
 def _parse_constraint(value: str, line_no: int):
@@ -100,13 +100,14 @@ def _parse_constraint(value: str, line_no: int):
     field_name, op_symbol, rhs = parts
     if op_symbol not in _OPS:
         raise ParseError(line_no, f"unknown operator {op_symbol!r}")
+    threshold: int | float | str
     try:
         threshold = float(rhs)
         if threshold.is_integer():
             threshold = int(threshold)
     except ValueError:
         if not rhs:
-            raise ParseError(line_no, "constraint RHS cannot be empty")
+            raise ParseError(line_no, "constraint RHS cannot be empty") from None
         threshold = rhs
     return _make_predicate(field_name, op_symbol, threshold)
 

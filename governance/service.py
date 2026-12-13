@@ -8,17 +8,18 @@ approval continuation; policy evaluation remains in the existing engine.
 
 from __future__ import annotations
 
-import json
 import copy
+import json
 import threading
 import time
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable, Mapping, Optional, Protocol
+from typing import Any
 from urllib.parse import urlparse
 
-from .approval import ApprovalError, ApprovalManager, ApprovalRequest
+from .approval import ApprovalError, ApprovalManager
 from .audit import fingerprint, policy_fingerprint
 from .identity import IdentityError, VerifiedIdentity
 from .interceptor import InterceptionResult, InterceptorMode
@@ -36,7 +37,6 @@ from .telemetry import (
     RECOVERY_FAILURE,
     TelemetryCollector,
 )
-
 
 SERVICE_SCHEMA_VERSION = "1.0"
 DURABLE_SERVICE_SCHEMA_VERSION = "1.0"
@@ -66,13 +66,13 @@ class DecisionRequest:
     capability: str
     params: Mapping[str, Any]
     idempotency_key: str
-    credential: Optional[Mapping[str, Any]] = None
+    credential: Mapping[str, Any] | None = None
     budget_used: float = 0.0
     prior_approvals: tuple[str, ...] = ()
-    correlation_id: Optional[str] = None
+    correlation_id: str | None = None
 
     @classmethod
-    def from_dict(cls, value: Mapping[str, Any]) -> "DecisionRequest":
+    def from_dict(cls, value: Mapping[str, Any]) -> DecisionRequest:
         if not isinstance(value, Mapping):
             raise ServiceError("invalid_request", "request body must be an object")
         allowed = {
@@ -196,12 +196,12 @@ class GovernanceService:
         runtime: RuntimeAdapter,
         *,
         handlers: Mapping[str, Callable[[Mapping[str, Any]], Any]],
-        approval_manager: Optional[ApprovalManager] = None,
-        actor_registry: Optional[Mapping[str, Actor]] = None,
-        telemetry: Optional[TelemetryCollector] = None,
-        policy_version: Optional[str] = None,
+        approval_manager: ApprovalManager | None = None,
+        actor_registry: Mapping[str, Actor] | None = None,
+        telemetry: TelemetryCollector | None = None,
+        policy_version: str | None = None,
         clock: Callable[[], float] = time.time,
-        repository: Optional[Repository] = None,
+        repository: Repository | None = None,
         durable_scope: str = "service",
     ):
         if runtime.interceptor.mode is not InterceptorMode.ENFORCE:
@@ -247,7 +247,7 @@ class GovernanceService:
         self._idempotency: dict[str, tuple[str, ServiceResponse]] = {}
         self._pending: dict[str, _PendingApproval] = {}
         self._expired_approvals: set[str] = set()
-        self._durable_state_revision: Optional[int] = None
+        self._durable_state_revision: int | None = None
         self._durable_uncommitted: dict[tuple[str, str], tuple[str, ServiceResponse]] = {}
         self._restore_durable_state()
 
@@ -281,8 +281,8 @@ class GovernanceService:
         request_id: str,
         result: InterceptionResult,
         *,
-        correlation_id: Optional[str] = None,
-        decision_id: Optional[str] = None,
+        correlation_id: str | None = None,
+        decision_id: str | None = None,
     ) -> ServiceResponse:
         body: dict[str, Any] = {
             "schema_version": SERVICE_SCHEMA_VERSION,
@@ -333,12 +333,12 @@ class GovernanceService:
         event_name: str,
         correlation_id: str,
         decision_id: str,
-        identity_reference: Optional[str] = None,
-        approval_reference: Optional[str] = None,
-        outcome: Optional[str] = None,
-        latency_ms: Optional[float] = None,
-        failure_reason: Optional[str] = None,
-        attributes: Optional[Mapping[str, Any]] = None,
+        identity_reference: str | None = None,
+        approval_reference: str | None = None,
+        outcome: str | None = None,
+        latency_ms: float | None = None,
+        failure_reason: str | None = None,
+        attributes: Mapping[str, Any] | None = None,
     ) -> None:
         try:
             self.telemetry.emit(
@@ -360,7 +360,7 @@ class GovernanceService:
             # or idempotent response caching.
             return
 
-    def _idempotent(self, key: str, request_value: Mapping[str, Any]) -> Optional[ServiceResponse]:
+    def _idempotent(self, key: str, request_value: Mapping[str, Any]) -> ServiceResponse | None:
         entry = self._idempotency.get(key)
         if entry is None:
             return None
@@ -537,7 +537,7 @@ class GovernanceService:
 
     def _reserve_durable(
         self, scope: str, key: str, request_value: Mapping[str, Any]
-    ) -> Optional[ServiceResponse]:
+    ) -> ServiceResponse | None:
         if self.repository is None:
             return None
         request_hash = fingerprint(request_value)
@@ -588,7 +588,7 @@ class GovernanceService:
                     "request_in_progress",
                     "another worker owns this request reservation",
                     HTTPStatus.CONFLICT,
-                )
+                ) from None
             if claim.status == "claimed":
                 raise ServiceError(
                     "request_in_progress",
@@ -1150,7 +1150,7 @@ class GovernanceService:
         self,
         method: str,
         path: str,
-        value: Optional[Mapping[str, Any]] = None,
+        value: Mapping[str, Any] | None = None,
     ) -> ServiceResponse:
         """Handle one protocol request without requiring an HTTP server."""
         with self._lock:
@@ -1206,7 +1206,7 @@ class DurableGovernanceService(GovernanceService):
 
 
 class _GovernanceHandler(BaseHTTPRequestHandler):
-    server: "GovernanceHTTPServer"
+    server: GovernanceHTTPServer
 
     def _send(self, response: ServiceResponse) -> None:
         payload = json.dumps(response.body, sort_keys=True).encode("utf-8")
@@ -1228,10 +1228,10 @@ class _GovernanceHandler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, json.JSONDecodeError) as exc:
             raise ServiceError("invalid_request", "request body must be JSON object") from exc
 
-    def do_GET(self) -> None:  # noqa: N802 - stdlib handler contract
+    def do_GET(self) -> None:
         self._send(self.server.service.handle("GET", self.path))
 
-    def do_POST(self) -> None:  # noqa: N802 - stdlib handler contract
+    def do_POST(self) -> None:
         try:
             value = self._body()
             response = self.server.service.handle("POST", self.path, value)
@@ -1275,14 +1275,14 @@ def serve_http(
 
 
 __all__ = [
-    "SERVICE_SCHEMA_VERSION",
     "DURABLE_SERVICE_SCHEMA_VERSION",
-    "ServiceError",
-    "ServiceResponse",
+    "SERVICE_SCHEMA_VERSION",
     "DecisionRequest",
-    "GovernanceService",
     "DurableGovernanceService",
     "GovernanceHTTPServer",
+    "GovernanceService",
+    "ServiceError",
+    "ServiceResponse",
     "create_http_server",
     "serve_http",
 ]

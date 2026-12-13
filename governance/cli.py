@@ -310,11 +310,11 @@ def main(argv: list[str] | None = None) -> int:
         return run_operator(args)
     if args.command == "assurance":
         from evaluation.model_assurance import run_assurance
-        report = run_assurance(seed=args.seed, traces=args.traces)
-        payload = report.to_json()
+        assurance = run_assurance(seed=args.seed, traces=args.traces)
+        payload = assurance.to_json()
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(payload, encoding="utf-8")
         print(payload, end="")
-        return 0 if report.exact else 1
+        return 0 if assurance.exact else 1
     raise SystemExit(f"unknown command {args.command}")

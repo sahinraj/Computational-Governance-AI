@@ -17,7 +17,6 @@ from governance import (
     parse_laws,
 )
 
-
 ROLES = {"ReleaseManager", "SecurityLead", "FinanceLead"}
 
 

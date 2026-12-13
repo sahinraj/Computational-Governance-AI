@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Optional, Protocol, Sequence
+from typing import Any, Protocol
 
 from .schema import Scenario, Step
 
@@ -18,7 +19,7 @@ from .schema import Scenario, Step
 @dataclass(frozen=True)
 class BenchmarkDecision:
     kind: str
-    role: Optional[str] = None
+    role: str | None = None
 
     def __post_init__(self):
         if self.kind not in ("Allow", "Block", "Escalate"):
@@ -131,10 +132,10 @@ def score_scenarios(
     scenarios: Sequence[Scenario],
     adapter: BenchmarkAdapter,
     *,
-    system: Optional[str] = None,
+    system: str | None = None,
 ) -> ScoreReport:
     """Replay all scenarios and calculate exact, interception, and escalation metrics."""
-    report = ScoreReport(system=system or getattr(adapter, "name", adapter.__class__.__name__))
+    report = ScoreReport(system=system or str(getattr(adapter, "name", adapter.__class__.__name__)))
     category_totals: dict[str, list[int]] = {}
     for scenario in scenarios:
         adapter.reset(scenario)

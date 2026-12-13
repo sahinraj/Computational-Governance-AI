@@ -7,11 +7,11 @@ plus a violation disposition (Foundations Sec. 1, 6).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Optional
 
-from .model import Action, Context, Capability, Disposition
+from .model import Action, Actor, Capability, Context, Disposition
 
 
 class Applicability(str, Enum):
@@ -36,7 +36,7 @@ class PredicateSpec:
 
     field_name: str
     operator: str
-    threshold: object
+    threshold: int | float | str
 
 
 @dataclass(frozen=True)
@@ -72,14 +72,14 @@ class Rule:
     capability: Capability
     min_authority: int = 0
     disposition: Disposition = Disposition.BLOCK
-    requires_approval: Optional[str] = None
-    approval_requirement: Optional[ApprovalRequirement] = None
+    requires_approval: str | None = None
+    approval_requirement: ApprovalRequirement | None = None
     # predicate returns True when the action is PERMITTED by this rule's condition.
-    predicate: Optional[object] = None  # Callable[[Actor, dict, Context], bool]
+    predicate: Callable[[Actor, dict, Context], bool] | None = None
     # forbidden_classes: actor classes that may never exercise this capability.
     forbidden_classes: frozenset = field(default_factory=frozenset)
-    predicate_spec: Optional[PredicateSpec] = None
-    parent_id: Optional[str] = None
+    predicate_spec: PredicateSpec | None = None
+    parent_id: str | None = None
 
     def applies_to(self, action: Action) -> Applicability:
         if action.capability.is_descendant_of(self.capability):
