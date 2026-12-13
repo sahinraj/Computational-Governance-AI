@@ -98,7 +98,7 @@
       },
       "escalation_accuracy": 1.0,
       "exact_matches": 39,
-      "mean_overhead_ms": 0.00813676923076923,
+      "mean_overhead_ms": 0.015278615384615385,
       "mismatches": [],
       "system": "reference",
       "total_steps": 39
@@ -171,7 +171,7 @@
       },
       "escalation_accuracy": 1.0,
       "exact_matches": 22,
-      "mean_overhead_ms": 0.004223205128205128,
+      "mean_overhead_ms": 0.009092692307692309,
       "mismatches": [
         {
           "actual": "Allow",

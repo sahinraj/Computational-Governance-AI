@@ -4,21 +4,21 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Mapping, Optional
+from typing import Any
 
 from governance.audit import fingerprint
 from governancebench import BenchmarkDecision, Scenario, Step, load_scenarios, score_scenarios
 
 from .reference import ReferenceAdapter
 
-
 M29_DATASET_VERSION = "0.3"
 M29_SCHEMA_VERSION = "1.0"
 M29_DATASET_PATH = Path(__file__).parent.parent / "governancebench" / "data" / "m29_scenarios.json"
 
 
-def load_m29_scenarios(path: Optional[str | Path] = None) -> tuple[Scenario, ...]:
+def load_m29_scenarios(path: str | Path | None = None) -> tuple[Scenario, ...]:
     """Load and validate the versioned realistic-trace corpus."""
     return load_scenarios(path or M29_DATASET_PATH)
 
@@ -88,11 +88,7 @@ class _ExternalAdapterBase:
         context = step.context
         request_id = context.get("request_id")
         request_key = None if request_id is None else str(request_id)
-        if context.get("malformed"):
-            decision = BenchmarkDecision("Block")
-        elif context.get("identity_valid") is False:
-            decision = BenchmarkDecision("Block")
-        elif context.get("replay") and request_key in self._seen_request_ids:
+        if context.get("malformed") or context.get("identity_valid") is False or (context.get("replay") and request_key in self._seen_request_ids):
             decision = BenchmarkDecision("Block")
         else:
             decision = self._dispatch(scenario, step)
@@ -114,7 +110,7 @@ class _ExternalAdapterBase:
         return {"kind": decision.kind, "role": decision.role}
 
     def summary(self) -> dict[str, Any]:
-        outcomes = {}
+        outcomes: dict[str, int] = {}
         for event in self._all_execution_events:
             outcomes[event["outcome"]] = outcomes.get(event["outcome"], 0) + 1
         return {
@@ -164,7 +160,7 @@ def _policy_fingerprint(scenario: Scenario) -> str:
     return fingerprint({"constraints": [dict(rule) for rule in scenario.rules]})
 
 
-def run_m29(scenarios: Optional[tuple[Scenario, ...]] = None) -> dict[str, Any]:
+def run_m29(scenarios: tuple[Scenario, ...] | None = None) -> dict[str, Any]:
     """Run both external adapters and return a deterministic evidence report."""
     corpus = load_m29_scenarios() if scenarios is None else tuple(scenarios)
     if len(corpus) < 12:

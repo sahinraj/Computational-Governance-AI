@@ -9,7 +9,6 @@ import pytest
 from governance import (
     Actor,
     ApprovalManager,
-    Capability,
     DecisionRequest,
     GovernanceClient,
     GovernanceService,
@@ -21,11 +20,10 @@ from governance import (
     ServiceClientError,
     SignedTestIdentityProvider,
     TelemetryCollector,
-    create_http_server,
     compile_policy,
+    create_http_server,
 )
 from governance.sdk import HTTPTransport
-
 
 TRUST_DOMAIN = "prod.example"
 

@@ -13,8 +13,9 @@ import hashlib
 import hmac
 import json
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Protocol
+from typing import Any, Protocol
 
 
 class IdentityError(ValueError):
@@ -67,7 +68,7 @@ class VerifiedIdentity:
     )
 
     @classmethod
-    def _from_provider(cls, **claims: Any) -> "VerifiedIdentity":
+    def _from_provider(cls, **claims: Any) -> VerifiedIdentity:
         """Create an identity artifact that passed the verifier boundary.
 
         The marker is intentionally not serializable or constructor-settable.
@@ -144,17 +145,19 @@ class VerifiedIdentity:
         }
 
     @classmethod
-    def from_dict(cls, value: Mapping[str, Any]) -> "VerifiedIdentity":
+    def from_dict(cls, value: Mapping[str, Any]) -> VerifiedIdentity:
         if not isinstance(value, Mapping):
             raise IdentityError("verified identity must be an object")
+        # Field types are checked in __post_init__; Any keeps that the single gate.
+        raw: Any = value
         identity = cls(
-            trust_domain=value.get("trust_domain"),
-            subject=value.get("subject"),
-            roles=tuple(value.get("roles", ())),
-            expires_at=value.get("expires_at"),
-            issuer=value.get("issuer"),
-            credential_reference=value.get("credential_reference"),
-            issued_at=value.get("issued_at", 0.0),
+            trust_domain=raw.get("trust_domain"),
+            subject=raw.get("subject"),
+            roles=tuple(raw.get("roles", ())),
+            expires_at=raw.get("expires_at"),
+            issuer=raw.get("issuer"),
+            credential_reference=raw.get("credential_reference"),
+            issued_at=raw.get("issued_at", 0.0),
         )
         expected = value.get("identity_reference")
         if expected is not None and expected != identity.identity_reference:

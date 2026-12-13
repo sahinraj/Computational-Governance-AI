@@ -10,7 +10,6 @@ from governance import (
     VersioningError,
 )
 
-
 SOURCE = """
 LAW-DEPLOY
   capability: deploy.production

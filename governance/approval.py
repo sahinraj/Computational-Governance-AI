@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 from .audit import action_fingerprint, context_fingerprint, policy_fingerprint, state_fingerprint
 from .identity import VerifiedIdentity
@@ -40,9 +40,9 @@ class ApprovalRequest:
     votes: tuple[str, ...] = ()
     state: ApprovalState = ApprovalState.PENDING
     consumed: bool = False
-    identity_reference: Optional[str] = None
+    identity_reference: str | None = None
     vote_identity_references: tuple[tuple[str, str], ...] = ()
-    denial_identity_reference: Optional[str] = None
+    denial_identity_reference: str | None = None
 
     def to_dict(self) -> dict:
         value = {
@@ -100,8 +100,8 @@ class ApprovalManager:
         context: Context,
         *,
         delegation=None,
-        now: Optional[float] = None,
-        ttl: Optional[float] = None,
+        now: float | None = None,
+        ttl: float | None = None,
     ) -> ApprovalRequest:
         if decision.kind is not DecisionKind.ESCALATE or not decision.role:
             raise ApprovalError("only Escalate decisions can create approval requests")
@@ -130,7 +130,7 @@ class ApprovalManager:
         self._requests[request_id] = request
         return request
 
-    def _get(self, request_id: str, now: Optional[float] = None) -> ApprovalRequest:
+    def _get(self, request_id: str, now: float | None = None) -> ApprovalRequest:
         request = self._requests.get(request_id)
         if request is None:
             raise ApprovalError(f"unknown approval request {request_id}")
@@ -143,7 +143,7 @@ class ApprovalManager:
             request.state = ApprovalState.EXPIRED
         return request
 
-    def get(self, request_id: str, *, now: Optional[float] = None) -> ApprovalRequest:
+    def get(self, request_id: str, *, now: float | None = None) -> ApprovalRequest:
         return self._get(request_id, now)
 
     def _check_binding(
@@ -194,7 +194,7 @@ class ApprovalManager:
         context: Context,
         *,
         delegation=None,
-        now: Optional[float] = None,
+        now: float | None = None,
         identity: Any = None,
     ) -> ApprovalRequest:
         request = self._get(request_id, now)
@@ -219,11 +219,9 @@ class ApprovalManager:
                     f"{request.id}"
                 )
         self._check_binding(request, policy, action, context, delegation)
-        request.votes = request.votes + (role,)
+        request.votes = (*request.votes, role)
         if identity_reference is not None:
-            request.vote_identity_references = request.vote_identity_references + (
-                (role, identity_reference),
-            )
+            request.vote_identity_references = (*request.vote_identity_references, (role, identity_reference))
         if len(request.votes) >= request.threshold:
             request.state = ApprovalState.APPROVED
         return request
@@ -233,7 +231,7 @@ class ApprovalManager:
         request_id: str,
         role: str,
         *,
-        now: Optional[float] = None,
+        now: float | None = None,
         identity: Any = None,
     ) -> ApprovalRequest:
         request = self._get(request_id, now)
@@ -259,7 +257,7 @@ class ApprovalManager:
         context: Context,
         *,
         delegation=None,
-        now: Optional[float] = None,
+        now: float | None = None,
     ) -> ApprovalRequest:
         request = self._get(request_id, now)
         if request.state is not ApprovalState.APPROVED:
@@ -287,7 +285,7 @@ class ApprovalManager:
     to_snapshot = snapshot
 
     @classmethod
-    def from_snapshot(cls, snapshot: dict[str, Any]) -> "ApprovalManager":
+    def from_snapshot(cls, snapshot: dict[str, Any]) -> ApprovalManager:
         """Restore approval state without silently accepting unknown lifecycle data."""
         if not isinstance(snapshot, dict) or snapshot.get("schema_version") != "1.0":
             raise ApprovalError("unsupported or missing approval snapshot version")

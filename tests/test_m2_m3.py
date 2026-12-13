@@ -9,7 +9,14 @@ M3 accept: unit tests cover satisfy, violate, and not-applicable for each
 import pytest
 
 from governance import (
-    Actor, Capability, Action, Context, Disposition, Result, parse_laws, ParseError,
+    Action,
+    Actor,
+    Capability,
+    Context,
+    Disposition,
+    ParseError,
+    Result,
+    parse_laws,
 )
 
 EXAMPLE = """

@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any, Callable, Mapping, Optional
+from typing import Any
 
 from governance import (
     Action,
@@ -30,12 +31,11 @@ from governance import (
     PolicyBundle,
     PolicyVersionStore,
     RuntimeAdapter,
-    SQLiteGovernanceStore,
     SignedTestIdentityProvider,
+    SQLiteGovernanceStore,
     VersioningError,
     compile_policy,
 )
-
 
 M30_SCHEMA_VERSION = "1.0"
 M30_REPORT_PATH = Path("reports/m30-red-team.json")
@@ -49,7 +49,7 @@ class CaseResult:
     control: str
     passed: bool
     evidence: Mapping[str, Any]
-    failure: Optional[str] = None
+    failure: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -89,10 +89,10 @@ def _credential(
 def _service(
     calls: list[dict[str, Any]],
     *,
-    provider: Optional[SignedTestIdentityProvider] = None,
-    repository: Optional[SQLiteGovernanceStore] = None,
-    policy_source: Optional[str] = None,
-    handler: Optional[Callable[[Mapping[str, Any]], Any]] = None,
+    provider: SignedTestIdentityProvider | None = None,
+    repository: SQLiteGovernanceStore | None = None,
+    policy_source: str | None = None,
+    handler: Callable[[Mapping[str, Any]], Any] | None = None,
 ):
     provider = provider or _provider()
     policy = compile_policy(
@@ -117,20 +117,25 @@ def _service(
         approval_manager=manager,
     )
     runtime = RuntimeAdapter(interceptor, identity_verifier=verifier)
-    operation = handler or (lambda params: calls.append(dict(params)) or "ok")
-    service_type = DurableGovernanceService if repository is not None else GovernanceService
-    return service_type(
-        runtime,
-        repository=repository,
-        approval_manager=manager,
-        actor_registry={
+
+    def record_call(params: Mapping[str, Any]) -> Any:
+        calls.append(dict(params))
+        return "ok"
+
+    operation = handler or record_call
+    options: dict[str, Any] = {
+        "approval_manager": manager,
+        "actor_registry": {
             "agent-1": Actor(
                 "agent-1", 5, capabilities={"payment.send", "deploy.production"}
             ),
         },
-        handlers={"payment.send": operation, "deploy.production": operation},
-        clock=lambda: 100.0,
-    ), provider
+        "handlers": {"payment.send": operation, "deploy.production": operation},
+        "clock": lambda: 100.0,
+    }
+    if repository is not None:
+        return DurableGovernanceService(runtime, repository=repository, **options), provider
+    return GovernanceService(runtime, repository=repository, **options), provider
 
 
 def _request(provider, key: str, *, credential=None, amount: int = 10) -> DecisionRequest:
@@ -431,7 +436,7 @@ def validate_report(report: Mapping[str, Any]) -> None:
         raise ValueError("M30 report contains a failed case")
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=M30_REPORT_PATH)
     parser.add_argument("--check", action="store_true")

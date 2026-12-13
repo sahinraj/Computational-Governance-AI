@@ -12,9 +12,16 @@ This is early-stage research. Contributions, critiques, and benchmark scenarios 
 
 ```bash
 python -m pip install -r requirements-dev.txt
-python -m pytest -q
+python -m ruff check .
+python -m mypy
+python -m coverage run -m pytest -q
+python -m coverage report
 python -m evaluation.reproduce --check
 ```
+
+CI runs the same checks. `ruff`, `mypy` and `coverage` are configured in
+`pyproject.toml`; the coverage gate fails below 80% branch coverage of the
+`governance`, `governancebench`, `evaluation` and `conformance` packages.
 
 If your change is meant to alter published evidence or a dataset, run
 `python -m evaluation.reproduce --update` and commit the regenerated reports

@@ -20,7 +20,7 @@
       ]
     },
     "m28-assurance.json": {
-      "canonical_sha256": "fde7bd0e25bbaa0d173f841acea863fadc63f5ae2292af667079d7abd8f33c8e",
+      "canonical_sha256": "e796750d2df6b8e707288701700f0891c67a69a4938c1b4c1eb879a861a5b4f5",
       "command": "python -m evaluation.m28_assurance --output reports/m28-assurance.json",
       "determinism": "deterministic",
       "path": "reports/m28-assurance.json",

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Added Phase 7 quality gates to CI: `ruff` lint, `mypy` type checking with
+  `check_untyped_defs`, and a branch-coverage floor of 80% (baseline 82.7%).
+  Tool versions are pinned in `requirements-dev.txt`; settings live in
+  `pyproject.toml`.
+- Fixed an M28 clock-skew check (`policy-expiry`) that sat after a `return`
+  and never ran. It now runs, and `reports/m28-assurance.json` reports 302
+  checks instead of 301.
+- Policy inheritance no longer raises `TypeError` when a parent and child
+  constraint compare a number with a string; the child is rejected as
+  unprovable instead.
 - Fixed a constraint bypass: caller-supplied tool parameters could shadow
   trusted fields (`actor.authority_level`, `actor.class`, `actor.id`,
   `budget_used`, `now`, `prior_approvals_count`) in policy constraints.

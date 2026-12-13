@@ -9,17 +9,16 @@ from governance import (
     ApprovalManager,
     DecisionRequest,
     DurableGovernanceService,
+    GovernanceClient,
     IdentityVerifier,
     InProcessTransport,
     Interceptor,
     InterceptorMode,
     RuntimeAdapter,
-    SQLiteGovernanceStore,
     SignedTestIdentityProvider,
-    GovernanceClient,
+    SQLiteGovernanceStore,
     compile_policy,
 )
-
 
 TRUST_DOMAIN = "prod.example"
 

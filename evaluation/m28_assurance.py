@@ -5,9 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import random
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from governance import (
     Action,
@@ -15,11 +16,11 @@ from governance import (
     ApprovalManager,
     Capability,
     Context,
-    DelegationGraph,
     DecisionKind,
+    DelegationGraph,
+    GovernanceService,
     IdentityError,
     IdentityVerifier,
-    GovernanceService,
     Interceptor,
     InterceptorMode,
     PolicyBundle,
@@ -30,7 +31,6 @@ from governance import (
     StoreError,
     compile_policy,
 )
-
 
 DEFAULT_SEED = 20260826
 DEFAULT_PROPERTY_TRACES = 128
@@ -143,7 +143,7 @@ def _run_property_checks(seed: int, traces: int, check: Callable[..., None]) -> 
         )
         executed: list[str] = []
         result = Interceptor(policy, mode=InterceptorMode.ENFORCE).execute(
-            action, context, lambda: executed.append("executed")
+            action, context, lambda: executed.append("executed")  # noqa: B023 - invoked synchronously within this iteration
         )
         check(
             "property",
@@ -224,6 +224,7 @@ def _run_clock_checks(check: Callable[..., None]) -> None:
         Context(now=100.0),
         lambda: None,
     )
+    assert pending.approval_request_id is not None, "escalation must open an approval request"
     check("clock_skew", "approval-before-expiry", manager.get(pending.approval_request_id, now=109.999).state.value == "pending", "approval expired early")
     check("clock_skew", "approval-at-expiry", manager.get(pending.approval_request_id, now=110.0).state.value == "expired", "approval remained active at expiry")
 
@@ -253,14 +254,6 @@ def _run_clock_checks(check: Callable[..., None]) -> None:
         "identity remained valid at expiry",
     )
 
-
-def _identity_rejected(verifier: IdentityVerifier, credential: dict[str, Any], *, now: float) -> bool:
-    try:
-        verifier.verify(credential, actor_id="agent", now=now)
-    except IdentityError:
-        return True
-    return False
-
     bundle = PolicyBundle.from_source(
         "LAW-EXPIRY\n  capability: data.write\n",
         policy_id="clock-policy",
@@ -273,6 +266,14 @@ def _identity_rejected(verifier: IdentityVerifier, credential: dict[str, Any], *
     lifecycle.approve("clock-policy", "1.0.0", approver_id="owner", role="Owner")
     lifecycle.deploy("clock-policy", "1.0.0")
     check("clock_skew", "policy-expiry", len(lifecycle.monitor(now=101.0)) == 1, "policy expiry was not observed")
+
+
+def _identity_rejected(verifier: IdentityVerifier, credential: dict[str, Any], *, now: float) -> bool:
+    try:
+        verifier.verify(credential, actor_id="agent", now=now)
+    except IdentityError:
+        return True
+    return False
 
 
 def _run_crash_checks(seed: int, check: Callable[..., None]) -> None:
