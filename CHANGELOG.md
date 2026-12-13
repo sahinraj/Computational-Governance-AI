@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Audit retention now removes only a contiguous prefix and records how far it
+  reached, and `operator audit-verify` reads one consistent snapshot. This
+  stops false findings after a full purge or a concurrent purge, and stops a
+  purge from hiding an earlier unexplained deletion.
 - Added the operator audit and reconciliation CLI (`python -m governance
   operator`), a Phase 6 pilot prerequisite. It opens an existing SQLite store
   without creating one and provides `summary`, `audit-verify` (sequence gaps,

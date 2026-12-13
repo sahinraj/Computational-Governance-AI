@@ -162,6 +162,44 @@ def test_audit_verify_flags_rows_missing_above_retention_marker(tmp_path: Path) 
     assert result.ok is False
 
 
+def test_retention_never_hides_an_earlier_deletion(tmp_path: Path) -> None:
+    """A regressed clock must not let retention cover a deletion below it."""
+    path, store = _store(tmp_path)
+    for index, created in enumerate([100.0, 101.0, 1.0, 102.0]):
+        store.append_audit(_event(f"evt-{index}"), created_at=created)
+    store.close()
+    connection = sqlite3.connect(path)
+    connection.execute("DELETE FROM audit_events WHERE sequence=2")
+    connection.commit()
+    connection.close()
+
+    with SQLiteGovernanceStore(path) as reopened:
+        # Sequence 3 is old, but sits behind a newer row, so it is kept.
+        assert reopened.purge_audit(before=2.0) == 0
+        assert reopened.audit_purged_through() is None
+        result = verify_audit(reopened)
+    assert result.gaps == [(1, 3)]
+    assert result.ok is False
+
+
+def test_retention_stops_at_a_missing_sequence(tmp_path: Path) -> None:
+    path, store = _store(tmp_path)
+    for index in range(4):
+        store.append_audit(_event(f"evt-{index}"), created_at=1.0 + index)
+    store.close()
+    connection = sqlite3.connect(path)
+    connection.execute("DELETE FROM audit_events WHERE sequence=2")
+    connection.commit()
+    connection.close()
+
+    with SQLiteGovernanceStore(path) as reopened:
+        assert reopened.purge_audit(before=100.0) == 1
+        assert reopened.audit_purged_through() == 1
+        result = verify_audit(reopened)
+    assert result.gaps == [(1, 3)]
+    assert result.ok is False
+
+
 def test_audit_verify_reads_one_snapshot_during_concurrent_purge(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

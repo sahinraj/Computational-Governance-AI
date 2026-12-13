@@ -138,8 +138,10 @@ class AuditVerification:
 def verify_audit(store: SQLiteGovernanceStore) -> AuditVerification:
     """Check the audit table for gaps, corruption, and unsafe executions.
 
-    ``purge_audit`` records the highest sequence it removed. Missing rows at
-    or below that marker are retention; any other hole, or a missing tail,
+    ``purge_audit`` removes only a contiguous prefix and records the highest
+    sequence it removed, so every sequence at or below that marker was
+    present and expired. Missing rows at or below it are retention; any
+    other hole, or a missing tail,
     means rows were deleted outside the retention path. Stores purged before
     the marker existed have no marker, so a missing prefix is tolerated for
     them. All reads happen in one snapshot, so a concurrent purge cannot

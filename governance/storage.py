@@ -583,24 +583,45 @@ class SQLiteGovernanceStore:
             raise StoreError("audit retention cutoff must be numeric") from exc
 
         def operation(connection: sqlite3.Connection) -> int:
-            purged = connection.execute(
-                "SELECT MAX(sequence) AS purged FROM audit_events WHERE created_at < ?",
-                (cutoff,),
-            ).fetchone()["purged"]
+            # Retention removes only a contiguous prefix of the audit sequence:
+            # it starts right after the previous retention marker (or at the
+            # oldest row on a store with no marker) and stops at the first row
+            # that is too new or at the first missing sequence. The marker then
+            # proves that every sequence at or below it was present and expired,
+            # so verification can tell retention from any other deletion. A row
+            # older than the cutoff that sits behind a newer row is kept until
+            # the rows before it expire.
+            marker_row = connection.execute(
+                "SELECT value FROM schema_meta WHERE key=?", (_AUDIT_PURGED_THROUGH,)
+            ).fetchone()
+            marker = None if marker_row is None else int(marker_row["value"])
+            rows = connection.execute(
+                "SELECT sequence, created_at FROM audit_events WHERE sequence>? "
+                "ORDER BY sequence ASC",
+                (marker or 0,),
+            )
+            expected = None if marker is None else marker + 1
+            last: int | None = None
+            for row in rows:
+                sequence = int(row["sequence"])
+                if expected is not None and sequence != expected:
+                    break
+                if float(row["created_at"]) >= cutoff:
+                    break
+                last = sequence
+                expected = sequence + 1
+            if last is None:
+                return 0
             deleted = int(
                 connection.execute(
-                    "DELETE FROM audit_events WHERE created_at < ?", (cutoff,)
+                    "DELETE FROM audit_events WHERE sequence<=?", (last,)
                 ).rowcount
             )
-            if purged is not None:
-                # Record how far retention reached, so audit verification can
-                # tell an authorized purge from an unexplained deletion.
-                connection.execute(
-                    "INSERT INTO schema_meta(key, value) VALUES (?, ?) "
-                    "ON CONFLICT(key) DO UPDATE SET value=CAST(MAX(CAST(value AS INTEGER), "
-                    "CAST(excluded.value AS INTEGER)) AS TEXT)",
-                    (_AUDIT_PURGED_THROUGH, str(int(purged))),
-                )
+            connection.execute(
+                "INSERT INTO schema_meta(key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (_AUDIT_PURGED_THROUGH, str(last)),
+            )
             return deleted
 
         return self._transaction(operation)

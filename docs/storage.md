@@ -52,7 +52,9 @@ previous committed revision intact. A crash after an external operation has
 started remains an explicit execution outcome that requires reconciliation; a
 database cannot make an arbitrary external side effect exactly once.
 
-`purge_audit(before=...)` deletes only audit rows older than the supplied
-cutoff. Retention policy, backup frequency, and recovery objectives must be
+`purge_audit(before=...)` deletes the contiguous prefix of audit rows older
+than the supplied cutoff and records how far it reached, so audit verification
+can tell retention from any other deletion. It stops at the first row that is
+not old enough or at the first missing sequence. Retention policy, backup frequency, and recovery objectives must be
 chosen and measured for the actual deployment environment. No fixed RTO/RPO or
 automatic encrypted-backup claim is made by this reference implementation.

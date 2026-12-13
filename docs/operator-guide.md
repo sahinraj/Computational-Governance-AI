@@ -76,8 +76,12 @@ Any refused or failed command prints `{"error": ...}` to stderr and exits 2.
 `audit-verify` reports:
 
 - **gaps**: missing audit sequences that retention does not explain.
-  `purge_audit` records the highest sequence it removed (`purged_through`);
-  rows missing at or below it are retention, not gaps. Stores purged before
+  `purge_audit` removes only a contiguous prefix of the sequence and records
+  the highest sequence it removed (`purged_through`), so rows missing at or
+  below it are retention, not gaps. Retention stops at the first row that is
+  too new or the first missing sequence: an old row behind a newer one is kept
+  until the rows before it expire, and a hole stops retention until an
+  operator investigates it. Stores purged before
   this marker existed have none, so only a missing prefix is tolerated there.
 - **tail_truncated**: the highest sequence SQLite ever issued is above both the
   last retained row and `purged_through`, so the newest events were deleted.
