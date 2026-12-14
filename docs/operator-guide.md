@@ -75,11 +75,17 @@ Any refused or failed command prints `{"error": ...}` to stderr and exits 2.
 
 `audit-verify` reports:
 
-- **gaps**: a hole in the audit sequence after the first retained row.
-  Retention purges remove a prefix of old rows, which is not a gap; a hole in
-  the middle means rows were deleted outside the retention path.
-- **tail_truncated**: the highest sequence SQLite ever issued is above the last
-  retained row, so the newest events were deleted.
+- **gaps**: missing audit sequences that retention does not explain.
+  `purge_audit` removes only a contiguous prefix of the sequence and records
+  the highest sequence it removed (`purged_through`), so rows missing at or
+  below it are retention, not gaps. Retention stops at the first row that is
+  too new or the first missing sequence: an old row behind a newer one is kept
+  until the rows before it expire, and a hole stops retention until an
+  operator investigates it. Stores purged before
+  this marker existed have none, so only a missing prefix is tolerated there.
+- **tail_truncated**: the highest sequence SQLite ever issued is above both the
+  last retained row and `purged_through`, so the newest events were deleted.
+  A store whose events have all expired through retention is not flagged.
 - **corrupt**: rows whose payload does not decode to a valid audit event or
   whose event id does not match the row.
 - **unsupported_versions**: events with an unknown event version.
@@ -88,7 +94,9 @@ Any refused or failed command prints `{"error": ...}` to stderr and exits 2.
   outcome other than `Allow`. Shadow-mode executions are counted separately
   and are not violations, because shadow mode executes by design.
 
-Run it after every restore and on a schedule. A non-zero exit is an incident.
+All reads happen in one SQLite read snapshot, so a purge or append from
+another process during verification cannot produce a false finding. Run it
+after every restore and on a schedule. A non-zero exit is an incident.
 
 ### Execution claims
 

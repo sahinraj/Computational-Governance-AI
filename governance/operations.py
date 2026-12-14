@@ -93,11 +93,17 @@ class AuditVerification:
     clock_regressions: list[dict[str, Any]] = field(default_factory=list)
     unauthorized_executions: list[dict[str, Any]] = field(default_factory=list)
     shadow_executions: int = 0
+    purged_through: int | None = None
 
     @property
     def tail_truncated(self) -> bool:
-        """True when rows after the last retained sequence were deleted."""
-        return self.high_water_sequence > (self.last_sequence or 0)
+        """True when rows above the last retained sequence were deleted.
+
+        Rows removed by ``purge_audit`` are recorded and do not count, so a
+        store whose events have all expired through retention is not flagged.
+        """
+        retained = max(self.last_sequence or 0, self.purged_through or 0)
+        return self.high_water_sequence > retained
 
     @property
     def ok(self) -> bool:
@@ -119,6 +125,7 @@ class AuditVerification:
             "last_sequence": self.last_sequence,
             "high_water_sequence": self.high_water_sequence,
             "tail_truncated": self.tail_truncated,
+            "purged_through": self.purged_through,
             "gaps": [{"after": after, "next": nxt} for after, nxt in self.gaps],
             "corrupt": self.corrupt,
             "unsupported_versions": self.unsupported_versions,
@@ -131,38 +138,54 @@ class AuditVerification:
 def verify_audit(store: SQLiteGovernanceStore) -> AuditVerification:
     """Check the audit table for gaps, corruption, and unsafe executions.
 
-    Retention purges remove a prefix of old rows, so the first retained
-    sequence may be above one. Any hole after that point, or a missing tail,
-    means rows were deleted outside the retention path. An enforce-mode event
-    that executed without an ``Allow`` outcome is reported as an unauthorized
-    execution. Shadow-mode executions are counted but are not violations,
+    ``purge_audit`` removes only a contiguous prefix and records the highest
+    sequence it removed, so every sequence at or below that marker was
+    present and expired. Missing rows at or below it are retention; any
+    other hole, or a missing tail,
+    means rows were deleted outside the retention path. Stores purged before
+    the marker existed have no marker, so a missing prefix is tolerated for
+    them. All reads happen in one snapshot, so a concurrent purge cannot
+    produce a false gap. An enforce-mode event that executed without an
+    ``Allow`` outcome is reported as an unauthorized execution. Shadow-mode executions are counted but are not violations,
     because shadow mode executes by design.
     """
-    result = AuditVerification(high_water_sequence=store.audit_sequence_high_water())
-    previous_sequence: int | None = None
-    previous_created: float | None = None
-    after = 0
-    while True:
-        rows = store.load_audit_rows(after_sequence=after, limit=_PAGE_SIZE)
-        if not rows:
-            break
-        for row in rows:
-            result.events += 1
-            if result.first_sequence is None:
-                result.first_sequence = row.sequence
-            if previous_sequence is not None and row.sequence != previous_sequence + 1:
-                result.gaps.append((previous_sequence, row.sequence))
-            if previous_created is not None and row.created_at < previous_created:
-                result.clock_regressions.append({
-                    "sequence": row.sequence,
-                    "created_at": row.created_at,
-                    "previous_created_at": previous_created,
-                })
-            previous_sequence = row.sequence
-            previous_created = row.created_at
-            _check_audit_row(result, row.sequence, row.event_id, row.payload)
-        after = rows[-1].sequence
-    result.last_sequence = previous_sequence
+    with store.read_snapshot():
+        result = AuditVerification(
+            high_water_sequence=store.audit_sequence_high_water(),
+            purged_through=store.audit_purged_through(),
+        )
+        retained_from = (result.purged_through or 0) + 1
+        previous_sequence: int | None = None
+        previous_created: float | None = None
+        after = 0
+        while True:
+            rows = store.load_audit_rows(after_sequence=after, limit=_PAGE_SIZE)
+            if not rows:
+                break
+            for row in rows:
+                result.events += 1
+                if result.first_sequence is None:
+                    result.first_sequence = row.sequence
+                    if result.purged_through is not None and row.sequence > retained_from:
+                        # Rows above the retention marker are missing at the start.
+                        result.gaps.append((result.purged_through, row.sequence))
+                if (
+                    previous_sequence is not None
+                    and row.sequence != previous_sequence + 1
+                    and row.sequence - 1 >= retained_from
+                ):
+                    result.gaps.append((previous_sequence, row.sequence))
+                if previous_created is not None and row.created_at < previous_created:
+                    result.clock_regressions.append({
+                        "sequence": row.sequence,
+                        "created_at": row.created_at,
+                        "previous_created_at": previous_created,
+                    })
+                previous_sequence = row.sequence
+                previous_created = row.created_at
+                _check_audit_row(result, row.sequence, row.event_id, row.payload)
+            after = rows[-1].sequence
+        result.last_sequence = previous_sequence
     return result
 
 

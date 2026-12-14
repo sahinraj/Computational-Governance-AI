@@ -6,7 +6,8 @@ import json
 import os
 import sqlite3
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -178,6 +179,7 @@ class RawAuditRow:
 
 
 RECONCILIATION_KIND = "execution_reconciliation"
+_AUDIT_PURGED_THROUGH = "audit_purged_through"
 
 
 def reconciliation_key(scope: str, key: str) -> str:
@@ -581,13 +583,85 @@ class SQLiteGovernanceStore:
             raise StoreError("audit retention cutoff must be numeric") from exc
 
         def operation(connection: sqlite3.Connection) -> int:
-            return int(
+            # Retention removes only a contiguous prefix of the audit sequence:
+            # it starts right after the previous retention marker (or at the
+            # oldest row on a store with no marker) and stops at the first row
+            # that is too new or at the first missing sequence. The marker then
+            # proves that every sequence at or below it was present and expired,
+            # so verification can tell retention from any other deletion. A row
+            # older than the cutoff that sits behind a newer row is kept until
+            # the rows before it expire.
+            marker_row = connection.execute(
+                "SELECT value FROM schema_meta WHERE key=?", (_AUDIT_PURGED_THROUGH,)
+            ).fetchone()
+            marker = None if marker_row is None else int(marker_row["value"])
+            rows = connection.execute(
+                "SELECT sequence, created_at FROM audit_events WHERE sequence>? "
+                "ORDER BY sequence ASC",
+                (marker or 0,),
+            )
+            expected = None if marker is None else marker + 1
+            last: int | None = None
+            for row in rows:
+                sequence = int(row["sequence"])
+                if expected is not None and sequence != expected:
+                    break
+                if float(row["created_at"]) >= cutoff:
+                    break
+                last = sequence
+                expected = sequence + 1
+            if last is None:
+                return 0
+            deleted = int(
                 connection.execute(
-                    "DELETE FROM audit_events WHERE created_at < ?", (cutoff,)
+                    "DELETE FROM audit_events WHERE sequence<=?", (last,)
                 ).rowcount
             )
+            connection.execute(
+                "INSERT INTO schema_meta(key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (_AUDIT_PURGED_THROUGH, str(last)),
+            )
+            return deleted
 
         return self._transaction(operation)
+
+    def audit_purged_through(self) -> int | None:
+        """Return the highest sequence removed by ``purge_audit``, if recorded."""
+        with self._lock:
+            try:
+                row = self._connection.execute(
+                    "SELECT value FROM schema_meta WHERE key=?", (_AUDIT_PURGED_THROUGH,)
+                ).fetchone()
+            except sqlite3.Error as exc:
+                raise StoreError(f"could not read audit retention marker: {exc}") from exc
+        if row is None:
+            return None
+        try:
+            return int(row["value"])
+        except (TypeError, ValueError) as exc:
+            raise StoreError("corrupt audit retention marker") from exc
+
+    @contextmanager
+    def read_snapshot(self) -> Iterator[None]:
+        """Hold one read transaction so several reads see the same snapshot.
+
+        Under WAL, concurrent writers and retention purges from other
+        connections do not change what this connection sees until the
+        snapshot ends.
+        """
+        with self._lock:
+            try:
+                self._connection.execute("BEGIN DEFERRED")
+            except sqlite3.Error as exc:
+                raise StoreError(f"could not start read snapshot: {exc}") from exc
+            try:
+                yield
+            finally:
+                try:
+                    self._connection.execute("COMMIT")
+                except sqlite3.Error:
+                    pass
 
     def begin_idempotency(
         self,
